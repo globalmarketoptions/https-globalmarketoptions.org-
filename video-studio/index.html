@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Video Studio — Solo Admin</title>
+  <link rel="stylesheet" href="./studio.css" />
+</head>
+<body>
+  <section id="lock-screen" class="card">
+    <h1>Video Studio Lock</h1>
+    <p>Enter your studio password to unlock camera, persona &amp; call controls.</p>
+    <input id="studio-password" type="password" placeholder="Enter password" autocomplete="current-password" />
+    <button id="unlock-btn" type="button">Unlock Studio</button>
+    <p id="auth-error" class="error"></p>
+  </section>
+
+  <main id="studio-app" class="hidden">
+    <header class="topbar">
+      <h2>Private Video Studio</h2>
+      <button id="popout-btn" type="button">Pop Out for OBS</button>
+    </header>
+
+    <section class="grid">
+      <div class="preview-box">
+        <video id="local-video" autoplay playsinline muted></video>
+        <canvas id="studio-canvas"></canvas>
+      </div>
+
+      <aside class="controls card">
+        <h3>Persona &amp; Voice</h3>
+        <label>
+          Full-Character Photo
+          <input id="persona-photo" type="file" accept="image/*" />
+        </label>
+        <label>
+          Voice Pitch Shift (semitones)
+          <input id="voice-pitch" type="range" min="-6" max="8" value="4" />
+        </label>
+        <div class="actions">
+          <button id="start-cam-btn" type="button">Start Camera &amp; Mic</button>
+          <button id="stop-cam-btn" type="button">Stop</button>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="./studio.js"></script>
+</body>
+</html>
