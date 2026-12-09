@@ -1,4 +1,4 @@
-let adminPassword = "";
+let adminPassword = sessionStorage.getItem("vs_admin_pw") || "";
 let lkRoom = null;
 let localVidTrack = null;
 let localAudTrack = null;
@@ -11,11 +11,16 @@ let recordedChunks = [];
 const params = new URLSearchParams(window.location.search);
 const guestRoomParam = params.get("room");
 
-// 1. Switch to Guest View automatically if an outsider opens ?room=...
+// 1. Route Screen: Guest View (?room=...) vs Admin Lock vs Already Unlocked
 if (guestRoomParam) {
   document.getElementById("lockScreen").classList.add("hidden");
+  document.getElementById("studioScreen").classList.add("hidden");
   document.getElementById("guestScreen").classList.remove("hidden");
   document.getElementById("guestStatus").textContent = `Room: ${guestRoomParam}`;
+} else if (adminPassword) {
+  document.getElementById("lockScreen").classList.add("hidden");
+  document.getElementById("studioScreen").classList.remove("hidden");
+  loadDevices();
 }
 
 // 2. Unlock Admin Dashboard with Password (1996)
@@ -26,7 +31,7 @@ document.getElementById("unlockForm").addEventListener("submit", async (e) => {
   errEl.textContent = "";
 
   if (!pw) {
-    errEl.textContent = "Please enter your studio password.";
+    errEl.textContent = "Please enter your admin password.";
     return;
   }
 
@@ -38,11 +43,12 @@ document.getElementById("unlockForm").addEventListener("submit", async (e) => {
     });
     const data = await res.json();
     if (!res.ok || !data.authorized) {
-      errEl.textContent = data.error || "Incorrect studio password.";
+      errEl.textContent = data.error || "Incorrect admin password.";
       return;
     }
 
     adminPassword = pw;
+    sessionStorage.setItem("vs_admin_pw", pw);
     document.getElementById("lockScreen").classList.add("hidden");
     document.getElementById("studioScreen").classList.remove("hidden");
     await loadDevices();
@@ -115,11 +121,6 @@ async function connectCall(isGuest = false) {
       return;
     }
 
-    if (!window.LivekitClient) {
-      statusEl.textContent = "LiveKit SDK failed to load — check internet.";
-      return;
-    }
-
     const { Room, RoomEvent, createLocalVideoTrack, createLocalAudioTrack } = window.LivekitClient;
     lkRoom = new Room({ adaptiveStream: true, dynacast: true });
 
@@ -178,18 +179,9 @@ async function connectCall(isGuest = false) {
 }
 
 async function disconnectCall(isGuest = false) {
-  if (localVidTrack) {
-    localVidTrack.stop();
-    localVidTrack = null;
-  }
-  if (localAudTrack) {
-    localAudTrack.stop();
-    localAudTrack = null;
-  }
-  if (lkRoom) {
-    await lkRoom.disconnect();
-    lkRoom = null;
-  }
+  if (localVidTrack) { localVidTrack.stop(); localVidTrack = null; }
+  if (localAudTrack) { localAudTrack.stop(); localAudTrack = null; }
+  if (lkRoom) { await lkRoom.disconnect(); lkRoom = null; }
 
   if (isGuest) {
     document.getElementById("guestStatus").textContent = "Call ended";
@@ -251,7 +243,10 @@ document.getElementById("popoutBtn").addEventListener("click", () => {
   window.open(window.location.href, "OBSStudioPopout", "width=540,height=960");
 });
 
-document.getElementById("lockBtn").addEventListener("click", () => window.location.reload());
+document.getElementById("lockBtn").addEventListener("click", () => {
+  sessionStorage.removeItem("vs_admin_pw");
+  window.location.reload();
+});
 
 document.getElementById("pitchSlider").addEventListener("input", (e) => {
   document.getElementById("pitchVal").textContent = (e.target.value > 0 ? "+" : "") + e.target.value;
@@ -265,7 +260,7 @@ document.getElementById("personaPhoto").addEventListener("change", (e) => {
   img.classList.remove("hidden");
 });
 
-// 6. Local Video Recorder (Saves clips directly to your computer)
+// 6. Local Video Recorder
 document.getElementById("recordBtn").addEventListener("click", (e) => {
   const vidEl = document.getElementById("localVideo");
   if (!vidEl.srcObject) {
