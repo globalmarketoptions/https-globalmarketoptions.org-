@@ -4,35 +4,186 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Private Video Studio | Global Market Options</title>
-  <link rel="stylesheet" href="./studio.css" />
+  <title>Global Market Options — Private Video Studio</title>
   <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.9/dist/livekit-client.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-main: #060b13;
+      --bg-card: #0c1424;
+      --bg-panel: #111c30;
+      --bg-input: #070d19;
+      --border: #1e2d47;
+      --emerald: #10b981;
+      --emerald-hover: #059669;
+      --cyan: #38bdf8;
+      --indigo: #4f46e5;
+      --amber: #f59e0b;
+      --rose: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: radial-gradient(circle at top, #0f1b33 0%, var(--bg-main) 65%); color: var(--text-main); min-height: 100vh; }
+    .hidden { display: none !important; }
+
+    /* Centered Lock & Guest Screens */
+    .screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .dashboard { max-width: 1120px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Brand Header Badge */
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 5px 10px;
+      border-radius: 999px;
+      width: fit-content;
+    }
+
+    .lock-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; }
+    .lock-card h1 { font-size: 22px; font-weight: 700; }
+    .lock-card p { color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+    .lock-form { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+
+    /* Top Studio Bar */
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; }
+    .topbar-title { display: flex; flex-direction: column; gap: 6px; }
+    .topbar h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; color: var(--emerald);
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+
+    /* Video Monitors */
+    .monitor-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .monitor-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 10px; }
+    .video-box {
+      position: relative; width: 100%; aspect-ratio: 16 / 9;
+      background: #030712; border-radius: 12px; overflow: hidden;
+      border: 1px solid #243656;
+    }
+    .video-box video { width: 100%; height: 100%; object-fit: cover; }
+    .live-tag {
+      position: absolute; bottom: 10px; left: 10px;
+      background: rgba(6, 11, 19, 0.82); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0; font-size: 11px; font-weight: 600;
+      padding: 4px 10px; border-radius: 999px;
+    }
+
+    /* Controls Sections */
+    .controls-card { display: flex; flex-direction: column; gap: 18px; }
+    .section-block { display: flex; flex-direction: column; gap: 12px; }
+    .section-title {
+      font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--cyan); border-bottom: 1px solid var(--border); padding-bottom: 8px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+
+    input[type="text"], input[type="password"], input[type="file"], select {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border); color: #fff;
+      padding: 11px 13px; border-radius: 10px; font-size: 14px; outline: none; transition: border-color 0.15s;
+    }
+    input[type="text"]:focus, input[type="password"]:focus, select:focus { border-color: var(--emerald); }
+    input[type="range"] { accent-color: var(--emerald); cursor: pointer; }
+
+    .room-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+    .room-bar input { flex: 1; min-width: 180px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .main-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+
+    .btn {
+      border: none; border-radius: 10px; padding: 12px 16px;
+      font-weight: 700; color: #fff; cursor: pointer; font-size: 13px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.1s, opacity 0.15s, background 0.15s;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-green { background: var(--emerald); color: #022c22; }
+    .btn-green:hover:not(:disabled) { background: #34d399; }
+    .btn-red { background: var(--rose); }
+    .btn-red:hover:not(:disabled) { background: #dc2626; }
+    .btn-indigo { background: var(--indigo); }
+    .btn-indigo:hover:not(:disabled) { background: #4338ca; }
+    .btn-amber { background: var(--amber); color: #1c1917; }
+    .btn-amber:hover:not(:disabled) { background: #fbbf24; }
+    .btn-dark { background: #172338; border: 1px solid #283b5c; color: #e2e8f0; }
+    .btn-dark:hover:not(:disabled) { background: #213250; }
+    .mini-btn {
+      background: #172338; color: #e2e8f0; border: 1px solid #283b5c;
+      border-radius: 7px; padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .mini-btn:hover { background: #213250; }
+
+    .thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-top: 4px; }
+    .error-text { color: #fb7185; font-size: 13px; min-height: 18px; }
+
+    /* Guest Mobile Vertical Call Screen */
+    .guest-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+    .vertical-stage {
+      position: relative; width: 100%; aspect-ratio: 9 / 16; max-height: 460px;
+      background: #000; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+    }
+    .vertical-stage video { width: 100%; height: 100%; object-fit: cover; }
+    .pip-video {
+      position: absolute !important; bottom: 12px; right: 12px;
+      width: 96px !important; height: 142px !important;
+      border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+    }
+  </style>
 </head>
 <body>
-  <!-- 1. GUEST VIEW (Shown automatically when an outsider opens ?room=...) -->
+  <!-- 1. GUEST CALLER VIEW (Shown ONLY when an outsider opens ?room=...) -->
   <div id="guestScreen" class="screen hidden">
     <div class="card guest-card">
+      <div style="display:flex;justify-content:center;"><span class="brand-badge">Global Market Options • Live Desk</span></div>
       <h2>Live Video Call</h2>
-      <p id="guestStatus" class="status-pill">Ready to join</p>
-      <div class="video-stage vertical-stage">
+      <p id="guestStatus" class="status-pill"><span class="status-dot"></span> Ready to join</p>
+      <div class="vertical-stage">
         <video id="guestRemoteVideo" autoplay playsinline></video>
         <video id="guestLocalVideo" autoplay muted playsinline class="pip-video"></video>
       </div>
       <div class="btn-row">
-        <button id="guestJoinBtn" type="button" class="btn btn-green">Answer / Join Call</button>
-        <button id="guestLeaveBtn" type="button" class="btn btn-red hidden">End Call</button>
+        <button id="guestJoinBtn" type="button" class="btn btn-green" style="width:100%">Answer / Join Call</button>
+        <button id="guestLeaveBtn" type="button" class="btn btn-red hidden" style="width:100%">End Call</button>
       </div>
     </div>
   </div>
 
-  <!-- 2. ADMIN LOCK SCREEN -->
+  <!-- 2. ADMIN PASSWORD LOCK SCREEN (Default screen — unlocks with 1996) -->
   <div id="lockScreen" class="screen">
     <div class="card lock-card">
-      <h1>Video Studio Lock</h1>
-      <p>Enter your studio password to unlock camera, persona &amp; call controls.</p>
+      <span class="brand-badge">Global Market Options • Admin</span>
+      <h1>Private Video Studio</h1>
+      <p>Protected broadcast desk. Enter your admin password to unlock OBS camera routing, voice controls &amp; live call links.</p>
       <form id="unlockForm" class="lock-form">
-        <input type="password" id="studioPassword" placeholder="Enter password" autocomplete="current-password" required />
-        <button type="submit" class="btn btn-green">Unlock Studio</button>
+        <input type="password" id="studioPassword" placeholder="Enter admin password" autocomplete="current-password" required />
+        <button type="submit" class="btn btn-green">Unlock Admin Studio</button>
       </form>
       <p id="lockError" class="error-text"></p>
     </div>
@@ -41,94 +192,102 @@
   <!-- 3. UNLOCKED ADMIN DASHBOARD -->
   <div id="studioScreen" class="dashboard hidden">
     <header class="topbar card">
-      <div>
-        <h1>Private Video Studio</h1>
-        <span id="studioStatus" class="status-pill">Idle — Select OBS Camera &amp; CABLE Mic</span>
+      <div class="topbar-title">
+        <span class="brand-badge">Global Market Options • Private Video Studio</span>
+        <span id="studioStatus" class="status-pill"><span class="status-dot"></span> Idle — Select OBS Camera &amp; CABLE Mic</span>
       </div>
       <div class="btn-row">
         <button id="refreshDevicesBtn" type="button" class="btn btn-dark">Refresh Devices</button>
         <button id="popoutBtn" type="button" class="btn btn-indigo">Pop Out for OBS</button>
-        <button id="lockBtn" type="button" class="btn btn-dark">Lock</button>
+        <button id="lockBtn" type="button" class="btn btn-red">Lock Studio</button>
       </div>
     </header>
 
     <!-- Dual Video Monitors -->
     <section class="grid-2">
-      <div class="card monitor-card">
+      <div class="monitor-card">
         <div class="monitor-header">
-          <span>Your Outgoing AI Feed (OBS Virtual Camera)</span>
+          <span>Outgoing AI Feed (OBS Virtual Camera)</span>
           <button id="flipCamBtn" type="button" class="mini-btn">Flip Mirror</button>
         </div>
         <div class="video-box">
           <video id="localVideo" autoplay muted playsinline></video>
+          <span class="live-tag">900 kbps • Low-Data Mode</span>
         </div>
       </div>
 
-      <div class="card monitor-card">
+      <div class="monitor-card">
         <div class="monitor-header">
-          <span>Caller Screen (Live Receiver)</span>
+          <span>Live Remote Caller (Receiver)</span>
           <button id="fullscreenBtn" type="button" class="mini-btn">Fullscreen</button>
         </div>
         <div class="video-box">
           <video id="remoteVideo" autoplay playsinline></video>
+          <span class="live-tag">Caller Monitor</span>
         </div>
       </div>
     </section>
 
-    <!-- Device Routing & Room Controls -->
+    <!-- Device Routing, Persona & Admin Action Panel -->
     <section class="card controls-card">
-      <h3>1. AI Camera &amp; Voice Routing (Auto-Detects OBS &amp; VB-CABLE)</h3>
-      <div class="grid-2">
-        <div class="field">
-          <label for="cameraSelect">Video Camera (Pick OBS Virtual Camera)</label>
-          <select id="cameraSelect"></select>
-        </div>
-        <div class="field">
-          <label for="micSelect">Microphone (Pick CABLE Output or Real Mic)</label>
-          <select id="micSelect"></select>
-        </div>
-      </div>
-
-      <h3>2. Persona Overlay, Beauty Tone &amp; Voice Pitch</h3>
-      <div class="grid-3">
-        <div class="field">
-          <label for="personaPhoto">Full-Character Reference Photo</label>
-          <input type="file" id="personaPhoto" accept="image/*" />
-          <img id="personaPreview" class="thumb hidden" alt="Persona" />
-        </div>
-
-        <div class="field">
-          <label for="filterSelect">Skin Glow &amp; Lighting Filter</label>
-          <select id="filterSelect">
-            <option value="none">Natural (AI Raw Feed)</option>
-            <option value="brightness(1.08) contrast(1.05) saturate(1.12)">Soft Studio Glow</option>
-            <option value="brightness(1.12) contrast(1.08) sepia(0.08)">Warm Golden Hour</option>
-            <option value="brightness(1.05) contrast(1.15) saturate(1.18)">HD Crisp Glam</option>
-          </select>
-        </div>
-
-        <div class="field">
-          <label for="pitchSlider">Voice Pitch Backup: <strong id="pitchVal">+8</strong> semitones</label>
-          <input type="range" id="pitchSlider" min="-12" max="12" value="8" />
+      <div class="section-block">
+        <div class="section-title">1. Device Routing (Auto-Detects OBS &amp; VB-CABLE)</div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="cameraSelect">Video Camera Source</label>
+            <select id="cameraSelect"></select>
+          </div>
+          <div class="field">
+            <label for="micSelect">Microphone / Voice Source</label>
+            <select id="micSelect"></select>
+          </div>
         </div>
       </div>
 
-      <h3>3. Direct Guest Call Link &amp; Live Broadcast (Low-Data 900kbps Mode)</h3>
-      <div class="room-bar">
-        <input type="text" id="roomInput" value="vip-desk-1" placeholder="Enter room name" />
-        <button id="copyLinkBtn" type="button" class="btn btn-dark">Copy Guest Call Link</button>
-        <button id="recordBtn" type="button" class="btn btn-amber">Record Video</button>
+      <div class="section-block">
+        <div class="section-title">2. Voice &amp; Persona Configuration</div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="personaPhoto">Full-Character Reference Photo</label>
+            <input type="file" id="personaPhoto" accept="image/*" />
+            <img id="personaPreview" class="thumb hidden" alt="Persona" />
+          </div>
+
+          <div class="field">
+            <label for="filterSelect">Skin Glow &amp; Lighting Filter</label>
+            <select id="filterSelect">
+              <option value="none">Natural (AI Raw Feed)</option>
+              <option value="brightness(1.08) contrast(1.05) saturate(1.12)">Soft Studio Glow</option>
+              <option value="brightness(1.12) contrast(1.08) sepia(0.08)">Warm Golden Hour</option>
+              <option value="brightness(1.05) contrast(1.15) saturate(1.18)">HD Crisp Glam</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="pitchSlider">Voice Pitch Backup: <strong id="pitchVal">+8</strong> semitones</label>
+            <input type="range" id="pitchSlider" min="-12" max="12" value="8" />
+          </div>
+        </div>
       </div>
 
-      <div class="btn-row main-actions">
-        <button id="startCallBtn" type="button" class="btn btn-green">Start Camera &amp; Go Live</button>
-        <button id="muteMicBtn" type="button" class="btn btn-dark" disabled>Mute Mic</button>
-        <button id="muteCamBtn" type="button" class="btn btn-dark" disabled>Hide Cam</button>
-        <button id="stopCallBtn" type="button" class="btn btn-red" disabled>Stop Call</button>
+      <div class="section-block">
+        <div class="section-title">3. Admin Action Panel &amp; Guest Call Link</div>
+        <div class="room-bar">
+          <input type="text" id="roomInput" value="vip-desk-1" placeholder="Enter room name" />
+          <button id="copyLinkBtn" type="button" class="btn btn-indigo">Copy Secure Guest Link</button>
+          <button id="recordBtn" type="button" class="btn btn-amber">Record Call Clip</button>
+        </div>
+
+        <div class="main-actions">
+          <button id="startCallBtn" type="button" class="btn btn-green">Start Broadcast</button>
+          <button id="muteMicBtn" type="button" class="btn btn-dark" disabled>Mute Mic</button>
+          <button id="muteCamBtn" type="button" class="btn btn-dark" disabled>Hide Cam</button>
+          <button id="stopCallBtn" type="button" class="btn btn-red" disabled>Stop Call</button>
+        </div>
       </div>
     </section>
   </div>
 
-  <script src="./studio.js"></script>
+  <script src="/video-studio/studio.js"></script>
 </body>
 </html>
