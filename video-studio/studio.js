@@ -7,6 +7,8 @@ let micMuted = false;
 let camHidden = false;
 let mediaRecorder = null;
 let recordedChunks = [];
+let uploadedRefImage = null;
+let avatarAnimId = null;
 
 const params = new URLSearchParams(window.location.search);
 const guestRoomParam = params.get("room");
@@ -57,7 +59,7 @@ document.getElementById("unlockForm").addEventListener("submit", async (e) => {
   }
 });
 
-// 3. Auto-Detect OBS Virtual Camera & VB-CABLE Microphone
+// 3. Auto-Detect Phone Cameras/Mics, OBS Virtual Camera & VB-CABLE
 async function loadDevices() {
   const statusEl = document.getElementById("studioStatus");
   try {
@@ -89,13 +91,65 @@ async function loadDevices() {
       micSelect.appendChild(opt);
     });
 
-    statusEl.textContent = "Devices ready — Click 'Start Camera & Go Live'";
+    statusEl.textContent = uploadedRefImage
+      ? "Photo Avatar & Mic ready — Click Start Broadcast"
+      : "Devices ready — Select Photo or Camera & Click Start Broadcast";
   } catch {
-    statusEl.textContent = "Allow Camera & Microphone access in your browser.";
+    statusEl.textContent = uploadedRefImage
+      ? "Photo Avatar ready — Allow Mic when starting call"
+      : "Allow Camera & Microphone access in your browser.";
   }
 }
 
 document.getElementById("refreshDevicesBtn").addEventListener("click", loadDevices);
+
+// Helper: Create live animated video stream from uploaded full-body/face picture on mobile
+function createMobilePhotoStream() {
+  const vidEl = document.getElementById("localVideo");
+  const canvas = document.createElement("canvas");
+  canvas.width = 540;
+  canvas.height = 960;
+  const ctx = canvas.getContext("2d");
+
+  if (avatarAnimId) cancelAnimationFrame(avatarAnimId);
+  let tick = 0;
+
+  function renderFrame() {
+    tick += 0.03;
+    ctx.fillStyle = "#030712";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (uploadedRefImage) {
+      const scale = 1.03 + Math.sin(tick) * 0.012;
+      const offsetY = Math.cos(tick * 0.8) * 4;
+      const imgRatio = uploadedRefImage.width / uploadedRefImage.height;
+      const boxRatio = canvas.width / canvas.height;
+      let drawW, drawH;
+
+      if (imgRatio > boxRatio) {
+        drawH = canvas.height * scale;
+        drawW = drawH * imgRatio;
+      } else {
+        drawW = canvas.width * scale;
+        drawH = drawW / imgRatio;
+      }
+      ctx.drawImage(
+        uploadedRefImage,
+        (canvas.width - drawW) / 2,
+        (canvas.height - drawH) / 2 + offsetY,
+        drawW,
+        drawH
+      );
+    }
+    avatarAnimId = requestAnimationFrame(renderFrame);
+  }
+  renderFrame();
+
+  const stream = canvas.captureStream(24);
+  vidEl.srcObject = stream;
+  vidEl.play().catch(() => {});
+  return stream.getVideoTracks()[0];
+}
 
 // 4. Connect to LiveKit Room (Low-Data 540p @ 24fps, 900kbps max)
 async function connectCall(isGuest = false) {
@@ -121,7 +175,7 @@ async function connectCall(isGuest = false) {
       return;
     }
 
-    const { Room, RoomEvent, createLocalVideoTrack, createLocalAudioTrack } = window.LivekitClient;
+    const { Room, RoomEvent, LocalVideoTrack, createLocalVideoTrack, createLocalAudioTrack } = window.LivekitClient;
     lkRoom = new Room({ adaptiveStream: true, dynacast: true });
 
     lkRoom.on(RoomEvent.TrackSubscribed, (track) => {
@@ -145,12 +199,19 @@ async function connectCall(isGuest = false) {
 
     const camId = isGuest ? undefined : document.getElementById("cameraSelect").value;
     const micId = isGuest ? undefined : document.getElementById("micSelect").value;
+    const modeEl = document.getElementById("videoSourceMode");
+    const usePhotoMode = !isGuest && uploadedRefImage && (!modeEl || modeEl.value === "photo-avatar");
 
-    localVidTrack = await createLocalVideoTrack({
-      deviceId: camId || undefined,
-      resolution: { width: 960, height: 540, frameRate: 24 },
-    });
-    localVidTrack.attach(document.getElementById(isGuest ? "guestLocalVideo" : "localVideo"));
+    if (usePhotoMode) {
+      const rawTrack = createMobilePhotoStream();
+      localVidTrack = new LocalVideoTrack(rawTrack);
+    } else {
+      localVidTrack = await createLocalVideoTrack({
+        deviceId: camId || undefined,
+        resolution: { width: 960, height: 540, frameRate: 24 },
+      });
+      localVidTrack.attach(document.getElementById(isGuest ? "guestLocalVideo" : "localVideo"));
+    }
 
     localAudTrack = await createLocalAudioTrack({
       deviceId: micId || undefined,
@@ -179,6 +240,7 @@ async function connectCall(isGuest = false) {
 }
 
 async function disconnectCall(isGuest = false) {
+  if (avatarAnimId) { cancelAnimationFrame(avatarAnimId); avatarAnimId = null; }
   if (localVidTrack) { localVidTrack.stop(); localVidTrack = null; }
   if (localAudTrack) { localAudTrack.stop(); localAudTrack = null; }
   if (lkRoom) { await lkRoom.disconnect(); lkRoom = null; }
@@ -208,7 +270,7 @@ document.getElementById("copyLinkBtn").addEventListener("click", () => {
   navigator.clipboard.writeText(url);
   const btn = document.getElementById("copyLinkBtn");
   btn.textContent = "Guest Link Copied!";
-  setTimeout(() => (btn.textContent = "Copy Guest Call Link"), 2500);
+  setTimeout(() => (btn.textContent = "Copy Secure Guest Link"), 2500);
 });
 
 document.getElementById("muteMicBtn").addEventListener("click", async (e) => {
@@ -227,16 +289,22 @@ document.getElementById("muteCamBtn").addEventListener("click", async (e) => {
 
 document.getElementById("flipCamBtn").addEventListener("click", () => {
   isMirrored = !isMirrored;
-  document.getElementById("localVideo").style.transform = isMirrored ? "scaleX(-1)" : "scaleX(1)";
+  const val = isMirrored ? "scaleX(-1)" : "scaleX(1)";
+  const vid = document.getElementById("localVideo");
+  vid.style.transform = val;
+  vid.style.webkitTransform = val;
 });
 
 document.getElementById("filterSelect").addEventListener("change", (e) => {
-  document.getElementById("localVideo").style.filter = e.target.value;
+  const vid = document.getElementById("localVideo");
+  vid.style.filter = e.target.value;
+  vid.style.webkitFilter = e.target.value;
 });
 
 document.getElementById("fullscreenBtn").addEventListener("click", () => {
   const rv = document.getElementById("remoteVideo");
   if (rv.requestFullscreen) rv.requestFullscreen();
+  else if (rv.webkitEnterFullscreen) rv.webkitEnterFullscreen();
 });
 
 document.getElementById("popoutBtn").addEventListener("click", () => {
@@ -255,16 +323,26 @@ document.getElementById("pitchSlider").addEventListener("input", (e) => {
 document.getElementById("personaPhoto").addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
+  const objectUrl = URL.createObjectURL(file);
   const img = document.getElementById("personaPreview");
-  img.src = URL.createObjectURL(file);
+  img.src = objectUrl;
   img.classList.remove("hidden");
+
+  const loadedImg = new Image();
+  loadedImg.onload = () => {
+    uploadedRefImage = loadedImg;
+    const modeEl = document.getElementById("videoSourceMode");
+    if (modeEl) modeEl.value = "photo-avatar";
+    document.getElementById("studioStatus").textContent = "Reference photo loaded — Ready for phone video call";
+  };
+  loadedImg.src = objectUrl;
 });
 
 // 6. Local Video Recorder
 document.getElementById("recordBtn").addEventListener("click", (e) => {
   const vidEl = document.getElementById("localVideo");
   if (!vidEl.srcObject) {
-    alert("Click 'Start Camera & Go Live' first so your camera feed is active.");
+    alert("Click 'Start Broadcast' first so your video feed is active.");
     return;
   }
 
@@ -286,7 +364,7 @@ document.getElementById("recordBtn").addEventListener("click", (e) => {
     e.target.classList.replace("btn-amber", "btn-red");
   } else {
     mediaRecorder.stop();
-    e.target.textContent = "Record Video";
+    e.target.textContent = "Record Call Clip";
     e.target.classList.replace("btn-red", "btn-amber");
   }
 });

@@ -83,7 +83,7 @@
       background: #030712; border-radius: 12px; overflow: hidden;
       border: 1px solid #243656;
     }
-    .video-box video { width: 100%; height: 100%; object-fit: cover; }
+    .video-box video, .video-box canvas { width: 100%; height: 100%; object-fit: cover; }
     .live-tag {
       position: absolute; bottom: 10px; left: 10px;
       background: rgba(6, 11, 19, 0.82); backdrop-filter: blur(6px);
@@ -207,12 +207,13 @@
     <section class="grid-2">
       <div class="monitor-card">
         <div class="monitor-header">
-          <span>Outgoing AI Feed (OBS Virtual Camera)</span>
+          <span>Outgoing AI Feed (OBS Virtual Camera / Phone Photo)</span>
           <button id="flipCamBtn" type="button" class="mini-btn">Flip Mirror</button>
         </div>
         <div class="video-box">
           <video id="localVideo" autoplay muted playsinline></video>
-          <span class="live-tag">900 kbps • Low-Data Mode</span>
+          <canvas id="avatarCanvas" class="hidden"></canvas>
+          <span class="live-tag" id="feedModeTag">900 kbps • Low-Data Mode</span>
         </div>
       </div>
 
@@ -232,7 +233,14 @@
     <section class="card controls-card">
       <div class="section-block">
         <div class="section-title">1. Device Routing (Auto-Detects OBS &amp; VB-CABLE)</div>
-        <div class="grid-2">
+        <div class="grid-3">
+          <div class="field">
+            <label for="videoSourceMode">Outgoing Video Mode</label>
+            <select id="videoSourceMode">
+              <option value="camera">Live Camera / OBS Virtual Camera</option>
+              <option value="photo-avatar">Phone Full-Body / Face Picture Mode</option>
+            </select>
+          </div>
           <div class="field">
             <label for="cameraSelect">Video Camera Source</label>
             <select id="cameraSelect"></select>
@@ -288,6 +296,115 @@
     </section>
   </div>
 
+  <!-- Self-contained Mobile Full-Body Picture Stream Engine (Works on iPhone without OBS/Okada) -->
+  <script>
+    (function () {
+      let mobileRefImage = null;
+      let animFrame = null;
+
+      const photoInput = document.getElementById("personaPhoto");
+      const modeSelect = document.getElementById("videoSourceMode");
+      const canvas = document.getElementById("avatarCanvas");
+      const localVid = document.getElementById("localVideo");
+      const flipBtn = document.getElementById("flipCamBtn");
+      const filterSel = document.getElementById("filterSelect");
+      let mirrored = false;
+
+      if (photoInput) {
+        photoInput.addEventListener("change", function (e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const url = URL.createObjectURL(file);
+          const preview = document.getElementById("personaPreview");
+          if (preview) {
+            preview.src = url;
+            preview.classList.remove("hidden");
+          }
+          const img = new Image();
+          img.onload = function () {
+            mobileRefImage = img;
+            if (modeSelect) modeSelect.value = "photo-avatar";
+            const status = document.getElementById("studioStatus");
+            if (status) status.innerHTML = '<span class="status-dot"></span> Picture loaded — Ready for Phone Call';
+          };
+          img.src = url;
+        });
+      }
+
+      if (flipBtn) {
+        flipBtn.addEventListener("click", function () {
+          mirrored = !mirrored;
+          const t = mirrored ? "scaleX(-1)" : "scaleX(1)";
+          if (localVid) { localVid.style.transform = t; localVid.style.webkitTransform = t; }
+          if (canvas) { canvas.style.transform = t; canvas.style.webkitTransform = t; }
+        });
+      }
+
+      if (filterSel) {
+        filterSel.addEventListener("change", function (e) {
+          if (localVid) { localVid.style.filter = e.target.value; localVid.style.webkitFilter = e.target.value; }
+          if (canvas) { canvas.style.filter = e.target.value; canvas.style.webkitFilter = e.target.value; }
+        });
+      }
+
+      // Intercept getUserMedia only when "Phone Full-Body / Face Picture Mode" is chosen
+      const origGetUserMedia = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+        ? navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+        : null;
+
+      if (origGetUserMedia) {
+        navigator.mediaDevices.getUserMedia = async function (constraints) {
+          const isPhotoMode = modeSelect && modeSelect.value === "photo-avatar";
+          const wantsVideo = constraints && constraints.video;
+
+          if (isPhotoMode && wantsVideo && mobileRefImage) {
+            canvas.width = 540;
+            canvas.height = 960;
+            localVid.classList.add("hidden");
+            canvas.classList.remove("hidden");
+            const tag = document.getElementById("feedModeTag");
+            if (tag) tag.textContent = "Phone Picture Live • 900 kbps";
+
+            if (animFrame) cancelAnimationFrame(animFrame);
+            const ctx = canvas.getContext("2d");
+            let tick = 0;
+
+            function draw() {
+              tick += 0.03;
+              ctx.fillStyle = "#030712";
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              const scale = 1.03 + Math.sin(tick) * 0.012;
+              const offsetY = Math.cos(tick * 0.8) * 4;
+              const imgRatio = mobileRefImage.width / mobileRefImage.height;
+              const boxRatio = canvas.width / canvas.height;
+              let w, h;
+              if (imgRatio > boxRatio) {
+                h = canvas.height * scale;
+                w = h * imgRatio;
+              } else {
+                w = canvas.width * scale;
+                h = w / imgRatio;
+              }
+              ctx.drawImage(mobileRefImage, (canvas.width - w) / 2, (canvas.height - h) / 2 + offsetY, w, h);
+              animFrame = requestAnimationFrame(draw);
+            }
+            draw();
+
+            const canvasStream = canvas.captureStream(24);
+            if (constraints.audio) {
+              const audioStream = await origGetUserMedia({ audio: constraints.audio, video: false });
+              audioStream.getAudioTracks().forEach((tr) => canvasStream.addTrack(tr));
+            }
+            return canvasStream;
+          } else {
+            if (canvas) canvas.classList.add("hidden");
+            if (localVid) localVid.classList.remove("hidden");
+            return origGetUserMedia(constraints);
+          }
+        };
+      }
+    })();
+  </script>
   <script src="/video-studio/studio.js"></script>
 </body>
 </html>
