@@ -2,297 +2,292 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Video Call</title>
+  <title>Global Market Options — Private Video Studio</title>
   <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.9/dist/livekit-client.umd.min.js"></script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
-    body { background: #0b0d10; color: #ffffff; min-height: 100vh; overflow-x: hidden; }
+    :root {
+      --bg-main: #060b13;
+      --bg-card: #0c1424;
+      --bg-panel: #111c30;
+      --bg-input: #070d19;
+      --border: #1e2d47;
+      --emerald: #10b981;
+      --emerald-hover: #059669;
+      --cyan: #38bdf8;
+      --indigo: #4f46e5;
+      --amber: #f59e0b;
+      --rose: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: radial-gradient(circle at top, #0f1b33 0%, var(--bg-main) 65%); color: var(--text-main); min-height: 100vh; }
     .hidden { display: none !important; }
 
-    /* Clean Normal Video Call Screen (Used by Callers & Mobile) */
-    .call-viewport {
-      position: relative;
-      width: 100%;
-      max-width: 480px;
-      height: 100dvh;
-      margin: 0 auto;
-      background: #12151a;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      overflow: hidden;
-    }
+    /* Centered Lock & Guest Screens */
+    .screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .dashboard { max-width: 1120px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 
-    .full-video {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      background: #0d1015;
-    }
-
-    .pip-self {
-      position: absolute;
-      top: 74px;
-      right: 16px;
-      width: 105px;
-      height: 152px;
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
       border-radius: 16px;
-      object-fit: cover;
-      background: #1c212b;
-      border: 2px solid rgba(255, 255, 255, 0.25);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-      z-index: 10;
+      padding: 20px;
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.55);
     }
 
-    .call-top-overlay {
-      position: relative;
-      z-index: 10;
-      padding: 20px 18px;
-      background: linear-gradient(180deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 100%);
-      text-align: center;
-    }
-    .call-top-overlay h2 { font-size: 20px; font-weight: 600; }
-    .call-sub { font-size: 13px; color: #a1a1aa; margin-top: 4px; }
-
-    .call-bottom-overlay {
-      position: relative;
-      z-index: 10;
-      padding: 24px 18px 34px;
-      background: linear-gradient(0deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0) 100%);
-      display: flex;
-      flex-direction: column;
+    /* Brand Header Badge */
+    .brand-badge {
+      display: inline-flex;
       align-items: center;
-      gap: 16px;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 5px 10px;
+      border-radius: 999px;
+      width: fit-content;
     }
 
-    .round-actions { display: flex; justify-content: center; align-items: center; gap: 22px; width: 100%; }
-    .circle-btn {
-      width: 62px; height: 62px; border-radius: 50%; border: none;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 13px; font-weight: 700; color: #fff; cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+    .lock-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; }
+    .lock-card h1 { font-size: 22px; font-weight: 700; }
+    .lock-card p { color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+    .lock-form { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+
+    /* Top Studio Bar */
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; }
+    .topbar-title { display: flex; flex-direction: column; gap: 6px; }
+    .topbar h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; color: var(--emerald);
     }
-    .btn-accept { background: #22c55e; }
-    .btn-decline { background: #ef4444; }
-    .btn-glass { background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(10px); width: 52px; height: 52px; font-size: 11px; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
 
-    /* Your Private Control Panel (Clean Minimalist Dark UI) */
-    .host-container {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+
+    /* Video Monitors */
+    .monitor-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .monitor-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 10px; }
+    .video-box {
+      position: relative; width: 100%; aspect-ratio: 16 / 9;
+      background: #030712; border-radius: 12px; overflow: hidden;
+      border: 1px solid #243656;
     }
-
-    .panel {
-      background: #141820;
-      border: 1px solid #232936;
-      border-radius: 18px;
-      padding: 18px;
-    }
-
-    .lock-wrap {
-      min-height: 100dvh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .lock-box { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
-
-    .row-between { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-
-    .screen-frame {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #090b0e;
-      border-radius: 14px;
-      overflow: hidden;
-      border: 1px solid #262d3d;
-    }
-    .screen-frame video, .screen-frame canvas { width: 100%; height: 100%; object-fit: cover; }
-
-    .tag-pill {
-      position: absolute; bottom: 8px; left: 8px;
-      background: rgba(0, 0, 0, 0.65); padding: 4px 10px;
-      border-radius: 999px; font-size: 11px; color: #e4e4e7;
+    .video-box video { width: 100%; height: 100%; object-fit: cover; }
+    .live-tag {
+      position: absolute; bottom: 10px; left: 10px;
+      background: rgba(6, 11, 19, 0.82); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0; font-size: 11px; font-weight: 600;
+      padding: 4px 10px; border-radius: 999px;
     }
 
-    label { display: block; font-size: 12px; color: #a1a1aa; margin-bottom: 6px; }
+    /* Controls Sections */
+    .controls-card { display: flex; flex-direction: column; gap: 18px; }
+    .section-block { display: flex; flex-direction: column; gap: 12px; }
+    .section-title {
+      font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--cyan); border-bottom: 1px solid var(--border); padding-bottom: 8px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+
     input[type="text"], input[type="password"], input[type="file"], select {
-      width: 100%; background: #0d1016; border: 1px solid #2a3142; color: #fff;
-      padding: 11px 12px; border-radius: 12px; font-size: 14px; outline: none;
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border); color: #fff;
+      padding: 11px 13px; border-radius: 10px; font-size: 14px; outline: none; transition: border-color 0.15s;
     }
+    input[type="text"]:focus, input[type="password"]:focus, select:focus { border-color: var(--emerald); }
+    input[type="range"] { accent-color: var(--emerald); cursor: pointer; }
 
-    .pill-btn {
-      border: none; border-radius: 12px; padding: 12px 16px;
-      font-size: 13px; font-weight: 600; color: #fff; cursor: pointer;
+    .room-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+    .room-bar input { flex: 1; min-width: 180px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .main-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+
+    .btn {
+      border: none; border-radius: 10px; padding: 12px 16px;
+      font-weight: 700; color: #fff; cursor: pointer; font-size: 13px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.1s, opacity 0.15s, background 0.15s;
     }
-    .pill-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-    .bg-green { background: #22c55e; color: #052e16; }
-    .bg-red { background: #ef4444; }
-    .bg-blue { background: #3b82f6; }
-    .bg-gray { background: #272d3b; }
-    .bg-amber { background: #f59e0b; color: #1c1917; }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-green { background: var(--emerald); color: #022c22; }
+    .btn-green:hover:not(:disabled) { background: #34d399; }
+    .btn-red { background: var(--rose); }
+    .btn-red:hover:not(:disabled) { background: #dc2626; }
+    .btn-indigo { background: var(--indigo); }
+    .btn-indigo:hover:not(:disabled) { background: #4338ca; }
+    .btn-amber { background: var(--amber); color: #1c1917; }
+    .btn-amber:hover:not(:disabled) { background: #fbbf24; }
+    .btn-dark { background: #172338; border: 1px solid #283b5c; color: #e2e8f0; }
+    .btn-dark:hover:not(:disabled) { background: #213250; }
+    .mini-btn {
+      background: #172338; color: #e2e8f0; border: 1px solid #283b5c;
+      border-radius: 7px; padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .mini-btn:hover { background: #213250; }
 
-    .ring-alert {
-      background: #16291e;
-      border: 1px solid #22c55e;
-      border-radius: 16px;
-      padding: 14px 16px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
+    .thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-top: 4px; }
+    .error-text { color: #fb7185; font-size: 13px; min-height: 18px; }
+
+    /* Guest Mobile Vertical Call Screen */
+    .guest-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+    .vertical-stage {
+      position: relative; width: 100%; aspect-ratio: 9 / 16; max-height: 460px;
+      background: #000; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+    }
+    .vertical-stage video { width: 100%; height: 100%; object-fit: cover; }
+    .pip-video {
+      position: absolute !important; bottom: 12px; right: 12px;
+      width: 96px !important; height: 142px !important;
+      border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
     }
   </style>
 </head>
 <body>
-
-  <!-- 1. CALLER / RECEIVER SCREEN (Looks like a normal video call — NO password, NO admin UI) -->
-  <div id="guestScreen" class="call-viewport">
-    <video id="guestRemoteVideo" class="full-video" autoplay playsinline></video>
-    <video id="guestLocalVideo" class="pip-self" autoplay muted playsinline></video>
-
-    <div class="call-top-overlay">
-      <h2 id="guestTitle">Video Call</h2>
-      <p id="guestStatus" class="call-sub">Tap Accept to connect video &amp; audio</p>
-    </div>
-
-    <div class="call-bottom-overlay">
-      <div class="round-actions">
-        <button id="guestMuteBtn" type="button" class="circle-btn btn-glass hidden">Mute</button>
-        <button id="guestJoinBtn" type="button" class="circle-btn btn-accept">Accept</button>
-        <button id="guestLeaveBtn" type="button" class="circle-btn btn-decline">Decline</button>
+  <!-- 1. GUEST CALLER VIEW (Shown ONLY when an outsider opens ?room=...) -->
+  <div id="guestScreen" class="screen hidden">
+    <div class="card guest-card">
+      <div style="display:flex;justify-content:center;"><span class="brand-badge">Global Market Options • Live Desk</span></div>
+      <h2>Live Video Call</h2>
+      <p id="guestStatus" class="status-pill"><span class="status-dot"></span> Ready to join</p>
+      <div class="vertical-stage">
+        <video id="guestRemoteVideo" autoplay playsinline></video>
+        <video id="guestLocalVideo" autoplay muted playsinline class="pip-video"></video>
+      </div>
+      <div class="btn-row">
+        <button id="guestJoinBtn" type="button" class="btn btn-green" style="width:100%">Answer / Join Call</button>
+        <button id="guestLeaveBtn" type="button" class="btn btn-red hidden" style="width:100%">End Call</button>
       </div>
     </div>
   </div>
 
-  <!-- 2. YOUR PRIVATE PASSWORD SCREEN (Only opens when you visit ?host=1) -->
-  <div id="lockScreen" class="lock-wrap hidden">
-    <form id="unlockForm" class="panel lock-box">
-      <h2>Private Call Access</h2>
-      <input type="password" id="studioPassword" placeholder="Enter password" autocomplete="current-password" required />
-      <button type="submit" class="pill-btn bg-green">Open Call Panel</button>
-      <p id="lockError" style="color:#f87171;font-size:13px;"></p>
-    </form>
+  <!-- 2. ADMIN PASSWORD LOCK SCREEN (Default screen — unlocks with 1996) -->
+  <div id="lockScreen" class="screen">
+    <div class="card lock-card">
+      <span class="brand-badge">Global Market Options • Admin</span>
+      <h1>Private Video Studio</h1>
+      <p>Protected broadcast desk. Enter your admin password to unlock OBS camera routing, voice controls &amp; live call links.</p>
+      <form id="unlockForm" class="lock-form">
+        <input type="password" id="studioPassword" placeholder="Enter admin password" autocomplete="current-password" required />
+        <button type="submit" class="btn btn-green">Unlock Admin Studio</button>
+      </form>
+      <p id="lockError" class="error-text"></p>
+    </div>
   </div>
 
-  <!-- 3. YOUR CALLING & AVATAR PANEL (Works on iPhone & Laptop) -->
-  <div id="hostScreen" class="host-container hidden">
+  <!-- 3. UNLOCKED ADMIN DASHBOARD -->
+  <div id="studioScreen" class="dashboard hidden">
+    <header class="topbar card">
+      <div class="topbar-title">
+        <span class="brand-badge">Global Market Options • Private Video Studio</span>
+        <span id="studioStatus" class="status-pill"><span class="status-dot"></span> Idle — Select OBS Camera &amp; CABLE Mic</span>
+      </div>
+      <div class="btn-row">
+        <button id="refreshDevicesBtn" type="button" class="btn btn-dark">Refresh Devices</button>
+        <button id="popoutBtn" type="button" class="btn btn-indigo">Pop Out for OBS</button>
+        <button id="lockBtn" type="button" class="btn btn-red">Lock Studio</button>
+      </div>
+    </header>
 
-    <!-- Incoming Call Alert (Accept or Decline when anyone calls you) -->
-    <div id="incomingAlert" class="ring-alert hidden">
-      <div>
-        <strong id="incomingText" style="font-size:15px;">Incoming Video Call...</strong>
-        <p style="font-size:12px;color:#a7f3d0;">Tap Accept to answer immediately</p>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button id="acceptCallBtn" type="button" class="pill-btn bg-green">Accept</button>
-        <button id="declineCallBtn" type="button" class="pill-btn bg-red">Decline</button>
-      </div>
-    </div>
-
-    <div class="panel row-between">
-      <div>
-        <strong style="font-size:16px;">Live Video Call</strong>
-        <p id="hostStatus" style="font-size:12px;color:#4ade80;margin-top:2px;">Ready to call</p>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button id="refreshDevicesBtn" type="button" class="pill-btn bg-gray">Refresh Mic/Cam</button>
-        <button id="lockBtn" type="button" class="pill-btn bg-red">Lock</button>
-      </div>
-    </div>
-
-    <!-- Dual Video Screens -->
-    <div class="grid-2">
-      <div class="panel" style="padding:12px;">
-        <div class="row-between" style="margin-bottom:8px;">
-          <span style="font-size:12px;color:#a1a1aa;">Your Outgoing Video</span>
-          <button id="flipCamBtn" type="button" class="pill-btn bg-gray" style="padding:5px 10px;font-size:11px;">Flip</button>
+    <!-- Dual Video Monitors -->
+    <section class="grid-2">
+      <div class="monitor-card">
+        <div class="monitor-header">
+          <span>Outgoing AI Feed (OBS Virtual Camera)</span>
+          <button id="flipCamBtn" type="button" class="mini-btn">Flip Mirror</button>
         </div>
-        <div class="screen-frame">
+        <div class="video-box">
           <video id="localVideo" autoplay muted playsinline></video>
-          <canvas id="avatarCanvas" class="hidden"></canvas>
-          <span class="tag-pill" id="feedModeTag">Camera Feed</span>
+          <span class="live-tag">900 kbps • Low-Data Mode</span>
         </div>
       </div>
 
-      <div class="panel" style="padding:12px;">
-        <div class="row-between" style="margin-bottom:8px;">
-          <span style="font-size:12px;color:#a1a1aa;">Person You Are Calling</span>
-          <button id="fullscreenBtn" type="button" class="pill-btn bg-gray" style="padding:5px 10px;font-size:11px;">Full</button>
+      <div class="monitor-card">
+        <div class="monitor-header">
+          <span>Live Remote Caller (Receiver)</span>
+          <button id="fullscreenBtn" type="button" class="mini-btn">Fullscreen</button>
         </div>
-        <div class="screen-frame">
+        <div class="video-box">
           <video id="remoteVideo" autoplay playsinline></video>
-          <span class="tag-pill">Caller Video</span>
+          <span class="live-tag">Caller Monitor</span>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- Picture / Camera / Mic & Calling Controls -->
-    <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
-      <div class="grid-3">
-        <div>
-          <label for="personaPhoto">1. Put Picture (Full-Body / Face Photo)</label>
-          <input type="file" id="personaPhoto" accept="image/*" />
-        </div>
-
-        <div>
-          <label for="videoSourceMode">2. Outgoing Video Mode (Phone or Laptop)</label>
-          <select id="videoSourceMode">
-            <option value="photo-avatar">Use Picture I Put (Mobile Full-Body Mode)</option>
-            <option value="camera">Use Live Camera / OBS Virtual Camera</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="filterSelect">3. Face / Lighting Filter</label>
-          <select id="filterSelect">
-            <option value="none">Normal</option>
-            <option value="brightness(1.08) contrast(1.05) saturate(1.12)">Soft Glow</option>
-            <option value="brightness(1.12) contrast(1.08) sepia(0.08)">Warm Tone</option>
-          </select>
+    <!-- Device Routing, Persona & Admin Action Panel -->
+    <section class="card controls-card">
+      <div class="section-block">
+        <div class="section-title">1. Device Routing (Auto-Detects OBS &amp; VB-CABLE)</div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="cameraSelect">Video Camera Source</label>
+            <select id="cameraSelect"></select>
+          </div>
+          <div class="field">
+            <label for="micSelect">Microphone / Voice Source</label>
+            <select id="micSelect"></select>
+          </div>
         </div>
       </div>
 
-      <div class="grid-2">
-        <div>
-          <label for="cameraSelect">Camera Device (Laptop OBS or Phone Front/Back)</label>
-          <select id="cameraSelect"></select>
-        </div>
-        <div>
-          <label for="micSelect">Microphone (Normal Phone/Laptop Mic or CABLE)</label>
-          <select id="micSelect"></select>
+      <div class="section-block">
+        <div class="section-title">2. Voice &amp; Persona Configuration</div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="personaPhoto">Full-Character Reference Photo</label>
+            <input type="file" id="personaPhoto" accept="image/*" />
+            <img id="personaPreview" class="thumb hidden" alt="Persona" />
+          </div>
+
+          <div class="field">
+            <label for="filterSelect">Skin Glow &amp; Lighting Filter</label>
+            <select id="filterSelect">
+              <option value="none">Natural (AI Raw Feed)</option>
+              <option value="brightness(1.08) contrast(1.05) saturate(1.12)">Soft Studio Glow</option>
+              <option value="brightness(1.12) contrast(1.08) sepia(0.08)">Warm Golden Hour</option>
+              <option value="brightness(1.05) contrast(1.15) saturate(1.18)">HD Crisp Glam</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="pitchSlider">Voice Pitch Backup: <strong id="pitchVal">+8</strong> semitones</label>
+            <input type="range" id="pitchSlider" min="-12" max="12" value="8" />
+          </div>
         </div>
       </div>
 
-      <div class="row-between" style="gap:10px;">
-        <input type="text" id="roomInput" value="private-line-1" style="flex:1;min-width:150px;" />
-        <button id="copyLinkBtn" type="button" class="pill-btn bg-blue">Copy Call Link</button>
-        <button id="recordBtn" type="button" class="pill-btn bg-amber">Record</button>
-      </div>
+      <div class="section-block">
+        <div class="section-title">3. Admin Action Panel &amp; Guest Call Link</div>
+        <div class="room-bar">
+          <input type="text" id="roomInput" value="vip-desk-1" placeholder="Enter room name" />
+          <button id="copyLinkBtn" type="button" class="btn btn-indigo">Copy Secure Guest Link</button>
+          <button id="recordBtn" type="button" class="btn btn-amber">Record Call Clip</button>
+        </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;">
-        <button id="startCallBtn" type="button" class="pill-btn bg-green">Call / Go Live</button>
-        <button id="muteMicBtn" type="button" class="pill-btn bg-gray" disabled>Mute Mic</button>
-        <button id="muteCamBtn" type="button" class="pill-btn bg-gray" disabled>Hide Video</button>
-        <button id="stopCallBtn" type="button" class="pill-btn bg-red" disabled>End Call</button>
+        <div class="main-actions">
+          <button id="startCallBtn" type="button" class="btn btn-green">Start Broadcast</button>
+          <button id="muteMicBtn" type="button" class="btn btn-dark" disabled>Mute Mic</button>
+          <button id="muteCamBtn" type="button" class="btn btn-dark" disabled>Hide Cam</button>
+          <button id="stopCallBtn" type="button" class="btn btn-red" disabled>Stop Call</button>
+        </div>
       </div>
-    </div>
+    </section>
   </div>
 
-  <!-- Hidden canvas for animating your uploaded picture on mobile without OBS -->
   <script src="/video-studio/studio.js"></script>
 </body>
 </html>
