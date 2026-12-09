@@ -1,4 +1,11 @@
-import crypto from "crypto";
+const crypto = require("crypto");
+
+let callState = {
+  direction: "none", // "admin-calling" or "client-calling"
+  room: "private-line-1",
+  callerName: "Caller",
+  timestamp: 0,
+};
 
 function base64url(input) {
   return Buffer.from(input)
@@ -8,100 +15,106 @@ function base64url(input) {
     .replace(/\//g, "_");
 }
 
-function createLiveKitToken({ apiKey, apiSecret, roomName, identity, isHost }) {
-  const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+function createLiveKitToken(apiKey, apiSecret, roomName, participantIdentity, isAdmin) {
   const now = Math.floor(Date.now() / 1000);
-  const payload = base64url(
-    JSON.stringify({
-      iss: apiKey,
-      sub: identity,
-      nbf: now - 10,
-      exp: now + 60 * 60 * 6,
-      video: {
-        room: roomName,
-        roomJoin: true,
-        canPublish: true,
-        canSubscribe: true,
-        canPublishData: true,
-        roomAdmin: Boolean(isHost),
-      },
-    })
-  );
+  const header = { alg: "HS256", typ: "JWT" };
+  const payload = {
+    iss: apiKey,
+    sub: participantIdentity,
+    iat: now,
+    nbf: now,
+    exp: now + 60 * 60 * 4,
+    video: {
+      room: roomName,
+      roomJoin: true,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
+      roomAdmin: Boolean(isAdmin),
+    },
+  };
 
-  const signature = base64url(
-    crypto
-      .createHmac("sha256", apiSecret)
-      .update(`${header}.${payload}`)
-      .digest()
-  );
+  const encodedHeader = base64url(JSON.stringify(header));
+  const encodedPayload = base64url(JSON.stringify(payload));
+  const signature = crypto
+    .createHmac("sha256", apiSecret)
+    .update(`${encodedHeader}.${encodedPayload}`)
+    .digest("base64")
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
 
-  return `${header}.${payload}.${signature}`;
+  return `${encodedHeader}.${encodedPayload}.${signature}`;
 }
 
-export default function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
+  if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed" });
-  }
+  const { action, password, room, callerName, direction } = req.body || {};
+  const expectedPassword = process.env.VIDEO_STUDIO_PASSWORD || "1996";
+  const apiKey = process.env.LIVEKIT_API_KEY;
+  const apiSecret = process.env.LIVEKIT_API_SECRET;
+  const livekitUrl = process.env.LIVEKIT_URL;
 
-  const { action = "unlock", password, room = "vip-desk-1" } = req.body || {};
-  const expectedPassword = (process.env.VIDEO_STUDIO_PASSWORD || "1996").trim();
-  const submittedPassword = String(password || "").trim();
-
-  // 1. Unlock Admin Dashboard
   if (action === "unlock") {
-    if (!submittedPassword || submittedPassword !== expectedPassword) {
-      return res.status(401).json({ error: "Invalid studio password" });
+    if (!password || password !== expectedPassword) {
+      return res.status(401).json({ authorized: false, error: "Wrong password." });
     }
+    return res.status(200).json({ authorized: true });
+  }
 
+  // Trigger two-way ringing (Admin -> Caller OR Caller -> Admin)
+  if (action === "ring") {
+    const targetRoom = (room || "private-line-1").trim();
+    callState = {
+      direction: direction || "client-calling",
+      room: targetRoom,
+      callerName: (callerName || "Video Caller").trim().slice(0, 40),
+      timestamp: Date.now(),
+    };
+    return res.status(200).json({ ok: true, room: targetRoom });
+  }
+
+  // Check if someone is calling right now
+  if (action === "check-ring") {
+    const isFresh = callState.direction !== "none" && Date.now() - callState.timestamp < 45000;
     return res.status(200).json({
-      ok: true,
-      authorized: true,
-      sessionToken: Buffer.from(`${Date.now()}:video-studio`).toString("base64"),
+      ringing: isFresh,
+      direction: isFresh ? callState.direction : "none",
+      room: callState.room,
+      callerName: callState.callerName,
     });
   }
 
-  // 2. Issue LiveKit Room Token (for Admin Host or ?room= Guest)
+  // Clear ring when answered or declined
+  if (action === "clear-ring") {
+    callState = { direction: "none", room: "private-line-1", callerName: "Caller", timestamp: 0 };
+    return res.status(200).json({ ok: true });
+  }
+
+  // Issue LiveKit Token
   if (action === "token") {
-    const isHost = submittedPassword === expectedPassword;
-    const apiKey = process.env.LIVEKIT_API_KEY;
-    const apiSecret = process.env.LIVEKIT_API_SECRET;
-    const url = process.env.LIVEKIT_URL;
-
-    if (!apiKey || !apiSecret || !url) {
-      return res.status(500).json({
-        error: "LIVEKIT_API_KEY, LIVEKIT_API_SECRET, or LIVEKIT_URL missing in Vercel",
-      });
+    const isAdmin = Boolean(password && password === expectedPassword);
+    if (password && !isAdmin) {
+      return res.status(401).json({ error: "Invalid password." });
+    }
+    if (!apiKey || !apiSecret || !livekitUrl) {
+      return res.status(500).json({ error: "Missing LiveKit keys in Vercel." });
     }
 
-    const cleanRoom = String(room || "vip-desk-1").trim();
-    const identity = isHost
-      ? "studio-admin"
-      : `guest-${Math.floor(1000 + Math.random() * 9000)}`;
+    const roomName = (room || "private-line-1").trim();
+    const identity = isAdmin
+      ? `host-${crypto.randomBytes(3).toString("hex")}`
+      : `guest-${crypto.randomBytes(3).toString("hex")}`;
 
-    const token = createLiveKitToken({
-      apiKey,
-      apiSecret,
-      roomName: cleanRoom,
-      identity,
-      isHost,
-    });
-
-    return res.status(200).json({
-      ok: true,
-      authorized: isHost,
-      token,
-      url,
-      isHost,
-    });
+    const token = createLiveKitToken(apiKey, apiSecret, roomName, identity, isAdmin);
+    return res.status(200).json({ token, url: livekitUrl, room: roomName, isAdmin });
   }
 
-  return res.status(400).json({ error: "Invalid action" });
-}
+  return res.status(400).json({ error: "Invalid request." });
+};
