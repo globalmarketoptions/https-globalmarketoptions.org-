@@ -4,47 +4,130 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Video Studio — Solo Admin</title>
+  <title>Private Video Studio | Global Market Options</title>
   <link rel="stylesheet" href="./studio.css" />
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.9/dist/livekit-client.umd.min.js"></script>
 </head>
 <body>
-  <section id="lock-screen" class="card">
-    <h1>Video Studio Lock</h1>
-    <p>Enter your studio password to unlock camera, persona &amp; call controls.</p>
-    <input id="studio-password" type="password" placeholder="Enter password" autocomplete="current-password" />
-    <button id="unlock-btn" type="button">Unlock Studio</button>
-    <p id="auth-error" class="error"></p>
-  </section>
+  <!-- 1. GUEST VIEW (Shown automatically when an outsider opens ?room=...) -->
+  <div id="guestScreen" class="screen hidden">
+    <div class="card guest-card">
+      <h2>Live Video Call</h2>
+      <p id="guestStatus" class="status-pill">Ready to join</p>
+      <div class="video-stage vertical-stage">
+        <video id="guestRemoteVideo" autoplay playsinline></video>
+        <video id="guestLocalVideo" autoplay muted playsinline class="pip-video"></video>
+      </div>
+      <div class="btn-row">
+        <button id="guestJoinBtn" type="button" class="btn btn-green">Answer / Join Call</button>
+        <button id="guestLeaveBtn" type="button" class="btn btn-red hidden">End Call</button>
+      </div>
+    </div>
+  </div>
 
-  <main id="studio-app" class="hidden">
-    <header class="topbar">
-      <h2>Private Video Studio</h2>
-      <button id="popout-btn" type="button">Pop Out for OBS</button>
+  <!-- 2. ADMIN LOCK SCREEN -->
+  <div id="lockScreen" class="screen">
+    <div class="card lock-card">
+      <h1>Video Studio Lock</h1>
+      <p>Enter your studio password to unlock camera, persona &amp; call controls.</p>
+      <form id="unlockForm" class="lock-form">
+        <input type="password" id="studioPassword" placeholder="Enter password" autocomplete="current-password" required />
+        <button type="submit" class="btn btn-green">Unlock Studio</button>
+      </form>
+      <p id="lockError" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- 3. UNLOCKED ADMIN DASHBOARD -->
+  <div id="studioScreen" class="dashboard hidden">
+    <header class="topbar card">
+      <div>
+        <h1>Private Video Studio</h1>
+        <span id="studioStatus" class="status-pill">Idle — Select OBS Camera &amp; CABLE Mic</span>
+      </div>
+      <div class="btn-row">
+        <button id="refreshDevicesBtn" type="button" class="btn btn-dark">Refresh Devices</button>
+        <button id="popoutBtn" type="button" class="btn btn-indigo">Pop Out for OBS</button>
+        <button id="lockBtn" type="button" class="btn btn-dark">Lock</button>
+      </div>
     </header>
 
-    <section class="grid">
-      <div class="preview-box">
-        <video id="local-video" autoplay playsinline muted></video>
-        <canvas id="studio-canvas"></canvas>
+    <!-- Dual Video Monitors -->
+    <section class="grid-2">
+      <div class="card monitor-card">
+        <div class="monitor-header">
+          <span>Your Outgoing AI Feed (OBS Virtual Camera)</span>
+          <button id="flipCamBtn" type="button" class="mini-btn">Flip Mirror</button>
+        </div>
+        <div class="video-box">
+          <video id="localVideo" autoplay muted playsinline></video>
+        </div>
       </div>
 
-      <aside class="controls card">
-        <h3>Persona &amp; Voice</h3>
-        <label>
-          Full-Character Photo
-          <input id="persona-photo" type="file" accept="image/*" />
-        </label>
-        <label>
-          Voice Pitch Shift (semitones)
-          <input id="voice-pitch" type="range" min="-6" max="8" value="4" />
-        </label>
-        <div class="actions">
-          <button id="start-cam-btn" type="button">Start Camera &amp; Mic</button>
-          <button id="stop-cam-btn" type="button">Stop</button>
+      <div class="card monitor-card">
+        <div class="monitor-header">
+          <span>Caller Screen (Live Receiver)</span>
+          <button id="fullscreenBtn" type="button" class="mini-btn">Fullscreen</button>
         </div>
-      </aside>
+        <div class="video-box">
+          <video id="remoteVideo" autoplay playsinline></video>
+        </div>
+      </div>
     </section>
-  </main>
+
+    <!-- Device Routing & Room Controls -->
+    <section class="card controls-card">
+      <h3>1. AI Camera &amp; Voice Routing (Auto-Detects OBS &amp; VB-CABLE)</h3>
+      <div class="grid-2">
+        <div class="field">
+          <label for="cameraSelect">Video Camera (Pick OBS Virtual Camera)</label>
+          <select id="cameraSelect"></select>
+        </div>
+        <div class="field">
+          <label for="micSelect">Microphone (Pick CABLE Output or Real Mic)</label>
+          <select id="micSelect"></select>
+        </div>
+      </div>
+
+      <h3>2. Persona Overlay, Beauty Tone &amp; Voice Pitch</h3>
+      <div class="grid-3">
+        <div class="field">
+          <label for="personaPhoto">Full-Character Reference Photo</label>
+          <input type="file" id="personaPhoto" accept="image/*" />
+          <img id="personaPreview" class="thumb hidden" alt="Persona" />
+        </div>
+
+        <div class="field">
+          <label for="filterSelect">Skin Glow &amp; Lighting Filter</label>
+          <select id="filterSelect">
+            <option value="none">Natural (AI Raw Feed)</option>
+            <option value="brightness(1.08) contrast(1.05) saturate(1.12)">Soft Studio Glow</option>
+            <option value="brightness(1.12) contrast(1.08) sepia(0.08)">Warm Golden Hour</option>
+            <option value="brightness(1.05) contrast(1.15) saturate(1.18)">HD Crisp Glam</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="pitchSlider">Voice Pitch Backup: <strong id="pitchVal">+8</strong> semitones</label>
+          <input type="range" id="pitchSlider" min="-12" max="12" value="8" />
+        </div>
+      </div>
+
+      <h3>3. Direct Guest Call Link &amp; Live Broadcast (Low-Data 900kbps Mode)</h3>
+      <div class="room-bar">
+        <input type="text" id="roomInput" value="vip-desk-1" placeholder="Enter room name" />
+        <button id="copyLinkBtn" type="button" class="btn btn-dark">Copy Guest Call Link</button>
+        <button id="recordBtn" type="button" class="btn btn-amber">Record Video</button>
+      </div>
+
+      <div class="btn-row main-actions">
+        <button id="startCallBtn" type="button" class="btn btn-green">Start Camera &amp; Go Live</button>
+        <button id="muteMicBtn" type="button" class="btn btn-dark" disabled>Mute Mic</button>
+        <button id="muteCamBtn" type="button" class="btn btn-dark" disabled>Hide Cam</button>
+        <button id="stopCallBtn" type="button" class="btn btn-red" disabled>Stop Call</button>
+      </div>
+    </section>
+  </div>
 
   <script src="./studio.js"></script>
 </body>

@@ -1,28 +1,32 @@
-const lockScreen = document.getElementById("lock-screen");
-const studioApp = document.getElementById("studio-app");
-const passwordInput = document.getElementById("studio-password");
-const unlockBtn = document.getElementById("unlock-btn");
-const authError = document.getElementById("auth-error");
+let adminPassword = "";
+let lkRoom = null;
+let localVidTrack = null;
+let localAudTrack = null;
+let isMirrored = false;
+let micMuted = false;
+let camHidden = false;
+let mediaRecorder = null;
+let recordedChunks = [];
 
-const startCamBtn = document.getElementById("start-cam-btn");
-const stopCamBtn = document.getElementById("stop-cam-btn");
-const popoutBtn = document.getElementById("popout-btn");
-const personaInput = document.getElementById("persona-photo");
-const pitchInput = document.getElementById("voice-pitch");
+const params = new URLSearchParams(window.location.search);
+const guestRoomParam = params.get("room");
 
-const videoEl = document.getElementById("local-video");
-const canvasEl = document.getElementById("studio-canvas");
-const ctx = canvasEl.getContext("2d");
+// 1. Switch to Guest View automatically if an outsider opens ?room=...
+if (guestRoomParam) {
+  document.getElementById("lockScreen").classList.add("hidden");
+  document.getElementById("guestScreen").classList.remove("hidden");
+  document.getElementById("guestStatus").textContent = `Room: ${guestRoomParam}`;
+}
 
-let mediaStream = null;
-let rafId = null;
-let personaImg = null;
+// 2. Unlock Admin Dashboard with Password (1996)
+document.getElementById("unlockForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = document.getElementById("studioPassword").value.trim();
+  const errEl = document.getElementById("lockError");
+  errEl.textContent = "";
 
-unlockBtn.addEventListener("click", async () => {
-  authError.textContent = "";
-  const password = passwordInput.value.trim();
-  if (!password) {
-    authError.textContent = "Please enter your password.";
+  if (!pw) {
+    errEl.textContent = "Please enter your studio password.";
     return;
   }
 
@@ -30,90 +34,264 @@ unlockBtn.addEventListener("click", async () => {
     const res = await fetch("/api/video-studio-auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ action: "unlock", password: pw }),
     });
     const data = await res.json();
     if (!res.ok || !data.authorized) {
-      authError.textContent = data.error || "Access denied.";
+      errEl.textContent = data.error || "Incorrect studio password.";
       return;
     }
-    lockScreen.classList.add("hidden");
-    studioApp.classList.remove("hidden");
+
+    adminPassword = pw;
+    document.getElementById("lockScreen").classList.add("hidden");
+    document.getElementById("studioScreen").classList.remove("hidden");
+    await loadDevices();
   } catch {
-    authError.textContent = "Network error checking password.";
+    errEl.textContent = "Network error checking password.";
   }
 });
 
-personaInput.addEventListener("change", (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      personaImg = img;
-    };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
-});
+// 3. Auto-Detect OBS Virtual Camera & VB-CABLE Microphone
+async function loadDevices() {
+  const statusEl = document.getElementById("studioStatus");
+  try {
+    const tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    tempStream.getTracks().forEach((t) => t.stop());
 
-function renderFrame() {
-  if (!mediaStream) return;
-  if (videoEl.videoWidth && videoEl.videoHeight) {
-    canvasEl.width = videoEl.videoWidth;
-    canvasEl.height = videoEl.videoHeight;
-    ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const camSelect = document.getElementById("cameraSelect");
+    const micSelect = document.getElementById("micSelect");
+    camSelect.innerHTML = "";
+    micSelect.innerHTML = "";
 
-    if (personaImg) {
-      const boxW = canvasEl.width * 0.28;
-      const boxH = boxW * (personaImg.height / personaImg.width);
-      ctx.drawImage(personaImg, 24, 24, boxW, boxH);
-    }
+    const cams = devices.filter((d) => d.kind === "videoinput");
+    const mics = devices.filter((d) => d.kind === "audioinput");
+
+    cams.forEach((c, i) => {
+      const opt = document.createElement("option");
+      opt.value = c.deviceId;
+      opt.textContent = c.label || `Camera ${i + 1}`;
+      if (opt.textContent.toLowerCase().includes("obs")) opt.selected = true;
+      camSelect.appendChild(opt);
+    });
+
+    mics.forEach((m, i) => {
+      const opt = document.createElement("option");
+      opt.value = m.deviceId;
+      opt.textContent = m.label || `Microphone ${i + 1}`;
+      if (opt.textContent.toLowerCase().includes("cable")) opt.selected = true;
+      micSelect.appendChild(opt);
+    });
+
+    statusEl.textContent = "Devices ready — Click 'Start Camera & Go Live'";
+  } catch {
+    statusEl.textContent = "Allow Camera & Microphone access in your browser.";
   }
-  rafId = requestAnimationFrame(renderFrame);
 }
 
-startCamBtn.addEventListener("click", async () => {
-  if (mediaStream) return;
-  mediaStream = await navigator.mediaDevices.getUserMedia({
-    video: { width: 1280, height: 720 },
-    audio: true,
-  });
-  videoEl.srcObject = mediaStream;
-  await videoEl.play();
-  renderFrame();
-});
+document.getElementById("refreshDevicesBtn").addEventListener("click", loadDevices);
 
-stopCamBtn.addEventListener("click", () => {
-  if (rafId) cancelAnimationFrame(rafId);
-  if (mediaStream) {
-    mediaStream.getTracks().forEach((t) => t.stop());
-    mediaStream = null;
+// 4. Connect to LiveKit Room (Low-Data 540p @ 24fps, 900kbps max)
+async function connectCall(isGuest = false) {
+  const statusEl = document.getElementById(isGuest ? "guestStatus" : "studioStatus");
+  const roomName = isGuest
+    ? guestRoomParam
+    : document.getElementById("roomInput").value.trim() || "vip-desk-1";
+
+  try {
+    statusEl.textContent = "Connecting to call room...";
+    const res = await fetch("/api/video-studio-auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "token",
+        password: isGuest ? "" : adminPassword,
+        room: roomName,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.token || !data.url) {
+      statusEl.textContent = data.error || "Missing LiveKit token or URL.";
+      return;
+    }
+
+    if (!window.LivekitClient) {
+      statusEl.textContent = "LiveKit SDK failed to load — check internet.";
+      return;
+    }
+
+    const { Room, RoomEvent, createLocalVideoTrack, createLocalAudioTrack } = window.LivekitClient;
+    lkRoom = new Room({ adaptiveStream: true, dynacast: true });
+
+    lkRoom.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === "video") {
+        track.attach(document.getElementById(isGuest ? "guestRemoteVideo" : "remoteVideo"));
+      }
+      if (track.kind === "audio") {
+        document.body.appendChild(track.attach());
+      }
+    });
+
+    lkRoom.on(RoomEvent.ParticipantConnected, () => {
+      statusEl.textContent = `Caller connected in ${roomName}`;
+    });
+
+    lkRoom.on(RoomEvent.ParticipantDisconnected, () => {
+      statusEl.textContent = `LIVE in ${roomName} (Waiting for caller)`;
+    });
+
+    await lkRoom.connect(data.url, data.token);
+
+    const camId = isGuest ? undefined : document.getElementById("cameraSelect").value;
+    const micId = isGuest ? undefined : document.getElementById("micSelect").value;
+
+    localVidTrack = await createLocalVideoTrack({
+      deviceId: camId || undefined,
+      resolution: { width: 960, height: 540, frameRate: 24 },
+    });
+    localVidTrack.attach(document.getElementById(isGuest ? "guestLocalVideo" : "localVideo"));
+
+    localAudTrack = await createLocalAudioTrack({
+      deviceId: micId || undefined,
+      echoCancellation: true,
+      noiseSuppression: true,
+    });
+
+    await lkRoom.localParticipant.publishTrack(localVidTrack, {
+      videoEncoding: { maxBitrate: 900_000, maxFramerate: 24 },
+    });
+    await lkRoom.localParticipant.publishTrack(localAudTrack);
+
+    statusEl.textContent = `LIVE in room: ${roomName}`;
+    if (isGuest) {
+      document.getElementById("guestJoinBtn").classList.add("hidden");
+      document.getElementById("guestLeaveBtn").classList.remove("hidden");
+    } else {
+      document.getElementById("startCallBtn").disabled = true;
+      document.getElementById("stopCallBtn").disabled = false;
+      document.getElementById("muteMicBtn").disabled = false;
+      document.getElementById("muteCamBtn").disabled = false;
+    }
+  } catch (err) {
+    statusEl.textContent = err.message || "Call connection failed.";
   }
-  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+}
+
+async function disconnectCall(isGuest = false) {
+  if (localVidTrack) {
+    localVidTrack.stop();
+    localVidTrack = null;
+  }
+  if (localAudTrack) {
+    localAudTrack.stop();
+    localAudTrack = null;
+  }
+  if (lkRoom) {
+    await lkRoom.disconnect();
+    lkRoom = null;
+  }
+
+  if (isGuest) {
+    document.getElementById("guestStatus").textContent = "Call ended";
+    document.getElementById("guestJoinBtn").classList.remove("hidden");
+    document.getElementById("guestLeaveBtn").classList.add("hidden");
+  } else {
+    document.getElementById("studioStatus").textContent = "Call ended";
+    document.getElementById("startCallBtn").disabled = false;
+    document.getElementById("stopCallBtn").disabled = true;
+    document.getElementById("muteMicBtn").disabled = true;
+    document.getElementById("muteCamBtn").disabled = true;
+  }
+}
+
+// 5. Button & Control Handlers
+document.getElementById("startCallBtn").addEventListener("click", () => connectCall(false));
+document.getElementById("stopCallBtn").addEventListener("click", () => disconnectCall(false));
+document.getElementById("guestJoinBtn").addEventListener("click", () => connectCall(true));
+document.getElementById("guestLeaveBtn").addEventListener("click", () => disconnectCall(true));
+
+document.getElementById("copyLinkBtn").addEventListener("click", () => {
+  const roomName = document.getElementById("roomInput").value.trim() || "vip-desk-1";
+  const url = `${window.location.origin}/video-studio/?room=${encodeURIComponent(roomName)}`;
+  navigator.clipboard.writeText(url);
+  const btn = document.getElementById("copyLinkBtn");
+  btn.textContent = "Guest Link Copied!";
+  setTimeout(() => (btn.textContent = "Copy Guest Call Link"), 2500);
 });
 
-popoutBtn.addEventListener("click", () => {
-  const win = window.open("", "OBSStudioView", "width=1280,height=720");
-  if (!win) return;
-  win.document.write(`
-    <html><body style="margin:0;background:#000;overflow:hidden;">
-      <canvas id="obs-c" style="width:100vw;height:100vh;object-fit:cover;"></canvas>
-      <script>
-        const target = document.getElementById("obs-c");
-        const tctx = target.getContext("2d");
-        const src = window.opener.document.getElementById("studio-canvas");
-        function loop() {
-          if (src.width && src.height) {
-            target.width = src.width;
-            target.height = src.height;
-            tctx.drawImage(src, 0, 0);
-          }
-          requestAnimationFrame(loop);
-        }
-        loop();
-      <\/script>
-    </body></html>
-  `);
+document.getElementById("muteMicBtn").addEventListener("click", async (e) => {
+  if (!localAudTrack) return;
+  micMuted = !micMuted;
+  micMuted ? await localAudTrack.mute() : await localAudTrack.unmute();
+  e.target.textContent = micMuted ? "Unmute Mic" : "Mute Mic";
+});
+
+document.getElementById("muteCamBtn").addEventListener("click", async (e) => {
+  if (!localVidTrack) return;
+  camHidden = !camHidden;
+  camHidden ? await localVidTrack.mute() : await localVidTrack.unmute();
+  e.target.textContent = camHidden ? "Show Cam" : "Hide Cam";
+});
+
+document.getElementById("flipCamBtn").addEventListener("click", () => {
+  isMirrored = !isMirrored;
+  document.getElementById("localVideo").style.transform = isMirrored ? "scaleX(-1)" : "scaleX(1)";
+});
+
+document.getElementById("filterSelect").addEventListener("change", (e) => {
+  document.getElementById("localVideo").style.filter = e.target.value;
+});
+
+document.getElementById("fullscreenBtn").addEventListener("click", () => {
+  const rv = document.getElementById("remoteVideo");
+  if (rv.requestFullscreen) rv.requestFullscreen();
+});
+
+document.getElementById("popoutBtn").addEventListener("click", () => {
+  window.open(window.location.href, "OBSStudioPopout", "width=540,height=960");
+});
+
+document.getElementById("lockBtn").addEventListener("click", () => window.location.reload());
+
+document.getElementById("pitchSlider").addEventListener("input", (e) => {
+  document.getElementById("pitchVal").textContent = (e.target.value > 0 ? "+" : "") + e.target.value;
+});
+
+document.getElementById("personaPhoto").addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const img = document.getElementById("personaPreview");
+  img.src = URL.createObjectURL(file);
+  img.classList.remove("hidden");
+});
+
+// 6. Local Video Recorder (Saves clips directly to your computer)
+document.getElementById("recordBtn").addEventListener("click", (e) => {
+  const vidEl = document.getElementById("localVideo");
+  if (!vidEl.srcObject) {
+    alert("Click 'Start Camera & Go Live' first so your camera feed is active.");
+    return;
+  }
+
+  if (!mediaRecorder || mediaRecorder.state === "inactive") {
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(vidEl.srcObject);
+    mediaRecorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0) recordedChunks.push(ev.data);
+    };
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(recordedChunks, { type: "video/webm" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `video-clip-${Date.now()}.webm`;
+      a.click();
+    };
+    mediaRecorder.start();
+    e.target.textContent = "Stop & Save Video";
+    e.target.classList.replace("btn-amber", "btn-red");
+  } else {
+    mediaRecorder.stop();
+    e.target.textContent = "Record Video";
+    e.target.classList.replace("btn-red", "btn-amber");
+  }
 });
