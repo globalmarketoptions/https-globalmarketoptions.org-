@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Global Market Options — Private Video Studio</title>
   <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.9/dist/livekit-client.umd.min.js"></script>
@@ -83,7 +83,7 @@
       background: #030712; border-radius: 12px; overflow: hidden;
       border: 1px solid #243656;
     }
-    .video-box video, .video-box canvas { width: 100%; height: 100%; object-fit: cover; }
+    .video-box video, .video-box canvas { width: 100%; height: 100%; object-fit: cover; object-position: center 18%; }
     .live-tag {
       position: absolute; bottom: 10px; left: 10px;
       background: rgba(6, 11, 19, 0.82); backdrop-filter: blur(6px);
@@ -142,35 +142,63 @@
     .thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-top: 4px; }
     .error-text { color: #fb7185; font-size: 13px; min-height: 18px; }
 
-    /* Guest Mobile Vertical Call Screen */
-    .guest-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
-    .vertical-stage {
-      position: relative; width: 100%; aspect-ratio: 9 / 16; max-height: 460px;
-      background: #000; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+    /* Clean Full-Screen Guest Call View (No Header/Branding) */
+    .guest-screen-full {
+      position: fixed; inset: 0; width: 100vw; height: 100dvh;
+      background: #000; display: flex; flex-direction: column; overflow: hidden; z-index: 50;
     }
-    .vertical-stage video { width: 100%; height: 100%; object-fit: cover; }
+    .guest-stage-full {
+      position: relative; width: 100%; height: 100%; background: #000; overflow: hidden;
+    }
+    .guest-stage-full video#guestRemoteVideo {
+      width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transition: object-fit 0.2s;
+    }
+    .guest-stage-full.fit-contain video#guestRemoteVideo {
+      object-fit: contain; object-position: center center;
+    }
     .pip-video {
-      position: absolute !important; bottom: 12px; right: 12px;
-      width: 96px !important; height: 142px !important;
-      border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.35);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+      position: absolute !important; bottom: 96px; right: 16px;
+      width: 96px !important; height: 142px !important; object-fit: cover;
+      border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75); z-index: 10;
+    }
+    .guest-top-bar {
+      position: absolute; top: max(14px, env(safe-area-inset-top)); left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; z-index: 15;
+    }
+    .guest-pill {
+      background: rgba(6, 11, 19, 0.72); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px;
+      padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--emerald);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .guest-actions-bar {
+      position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); left: 16px; right: 16px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; z-index: 15;
+    }
+    .guest-actions-bar.single-btn {
+      grid-template-columns: 1fr;
     }
   </style>
 </head>
 <body>
-  <!-- 1. GUEST CALLER VIEW (Shown ONLY when an outsider opens ?room=...) -->
-  <div id="guestScreen" class="screen hidden">
-    <div class="card guest-card">
-      <div style="display:flex;justify-content:center;"><span class="brand-badge">Global Market Options • Live Desk</span></div>
-      <h2>Live Video Call</h2>
-      <p id="guestStatus" class="status-pill"><span class="status-dot"></span> Ready to join</p>
-      <div class="vertical-stage">
-        <video id="guestRemoteVideo" autoplay playsinline></video>
-        <video id="guestLocalVideo" autoplay muted playsinline class="pip-video"></video>
+  <!-- 1. GUEST CALLER VIEW (Clean full-screen without header/title, with Zoom/Fit & Fullscreen) -->
+  <div id="guestScreen" class="guest-screen-full hidden">
+    <div id="guestStage" class="guest-stage-full">
+      <div class="guest-top-bar">
+        <span id="guestStatus" class="guest-pill"><span class="status-dot"></span> Incoming Video Call</span>
+        <div class="btn-row">
+          <button id="guestFitBtn" type="button" class="mini-btn" style="background:rgba(6,11,19,0.78);backdrop-filter:blur(8px);">Fit / Fill</button>
+          <button id="guestFullscreenBtn" type="button" class="mini-btn" style="background:rgba(6,11,19,0.78);backdrop-filter:blur(8px);">Fullscreen</button>
+        </div>
       </div>
-      <div class="btn-row">
-        <button id="guestJoinBtn" type="button" class="btn btn-green" style="width:100%">Answer / Join Call</button>
-        <button id="guestLeaveBtn" type="button" class="btn btn-red hidden" style="width:100%">End Call</button>
+
+      <video id="guestRemoteVideo" autoplay playsinline></video>
+      <video id="guestLocalVideo" autoplay muted playsinline class="pip-video"></video>
+
+      <div id="guestBtnBar" class="guest-actions-bar">
+        <button id="guestJoinBtn" type="button" class="btn btn-green" style="width:100%;padding:16px;font-size:15px;">Answer</button>
+        <button id="guestLeaveBtn" type="button" class="btn btn-red" style="width:100%;padding:16px;font-size:15px;">Decline</button>
       </div>
     </div>
   </div>
@@ -296,112 +324,29 @@
     </section>
   </div>
 
-  <!-- Self-contained Mobile Full-Body Picture Stream Engine (Works on iPhone without OBS/Okada) -->
+  <!-- Guest Fit/Fill & Fullscreen Screen Controls -->
   <script>
     (function () {
-      let mobileRefImage = null;
-      let animFrame = null;
+      const fitBtn = document.getElementById("guestFitBtn");
+      const fsBtn = document.getElementById("guestFullscreenBtn");
+      const stage = document.getElementById("guestStage");
+      const remoteVid = document.getElementById("guestRemoteVideo");
 
-      const photoInput = document.getElementById("personaPhoto");
-      const modeSelect = document.getElementById("videoSourceMode");
-      const canvas = document.getElementById("avatarCanvas");
-      const localVid = document.getElementById("localVideo");
-      const flipBtn = document.getElementById("flipCamBtn");
-      const filterSel = document.getElementById("filterSelect");
-      let mirrored = false;
+      if (fitBtn && stage) {
+        fitBtn.addEventListener("click", function () {
+          stage.classList.toggle("fit-contain");
+          fitBtn.textContent = stage.classList.contains("fit-contain") ? "Fill Screen" : "Fit Full Body";
+        });
+      }
 
-      if (photoInput) {
-        photoInput.addEventListener("change", function (e) {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          const url = URL.createObjectURL(file);
-          const preview = document.getElementById("personaPreview");
-          if (preview) {
-            preview.src = url;
-            preview.classList.remove("hidden");
+      if (fsBtn && remoteVid) {
+        fsBtn.addEventListener("click", function () {
+          if (stage && stage.requestFullscreen) {
+            stage.requestFullscreen().catch(function () {});
+          } else if (remoteVid.webkitEnterFullscreen) {
+            remoteVid.webkitEnterFullscreen();
           }
-          const img = new Image();
-          img.onload = function () {
-            mobileRefImage = img;
-            if (modeSelect) modeSelect.value = "photo-avatar";
-            const status = document.getElementById("studioStatus");
-            if (status) status.innerHTML = '<span class="status-dot"></span> Picture loaded — Ready for Phone Call';
-          };
-          img.src = url;
         });
-      }
-
-      if (flipBtn) {
-        flipBtn.addEventListener("click", function () {
-          mirrored = !mirrored;
-          const t = mirrored ? "scaleX(-1)" : "scaleX(1)";
-          if (localVid) { localVid.style.transform = t; localVid.style.webkitTransform = t; }
-          if (canvas) { canvas.style.transform = t; canvas.style.webkitTransform = t; }
-        });
-      }
-
-      if (filterSel) {
-        filterSel.addEventListener("change", function (e) {
-          if (localVid) { localVid.style.filter = e.target.value; localVid.style.webkitFilter = e.target.value; }
-          if (canvas) { canvas.style.filter = e.target.value; canvas.style.webkitFilter = e.target.value; }
-        });
-      }
-
-      // Intercept getUserMedia only when "Phone Full-Body / Face Picture Mode" is chosen
-      const origGetUserMedia = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
-        ? navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
-        : null;
-
-      if (origGetUserMedia) {
-        navigator.mediaDevices.getUserMedia = async function (constraints) {
-          const isPhotoMode = modeSelect && modeSelect.value === "photo-avatar";
-          const wantsVideo = constraints && constraints.video;
-
-          if (isPhotoMode && wantsVideo && mobileRefImage) {
-            canvas.width = 540;
-            canvas.height = 960;
-            localVid.classList.add("hidden");
-            canvas.classList.remove("hidden");
-            const tag = document.getElementById("feedModeTag");
-            if (tag) tag.textContent = "Phone Picture Live • 900 kbps";
-
-            if (animFrame) cancelAnimationFrame(animFrame);
-            const ctx = canvas.getContext("2d");
-            let tick = 0;
-
-            function draw() {
-              tick += 0.03;
-              ctx.fillStyle = "#030712";
-              ctx.fillRect(0, 0, canvas.width, canvas.height);
-              const scale = 1.03 + Math.sin(tick) * 0.012;
-              const offsetY = Math.cos(tick * 0.8) * 4;
-              const imgRatio = mobileRefImage.width / mobileRefImage.height;
-              const boxRatio = canvas.width / canvas.height;
-              let w, h;
-              if (imgRatio > boxRatio) {
-                h = canvas.height * scale;
-                w = h * imgRatio;
-              } else {
-                w = canvas.width * scale;
-                h = w / imgRatio;
-              }
-              ctx.drawImage(mobileRefImage, (canvas.width - w) / 2, (canvas.height - h) / 2 + offsetY, w, h);
-              animFrame = requestAnimationFrame(draw);
-            }
-            draw();
-
-            const canvasStream = canvas.captureStream(24);
-            if (constraints.audio) {
-              const audioStream = await origGetUserMedia({ audio: constraints.audio, video: false });
-              audioStream.getAudioTracks().forEach((tr) => canvasStream.addTrack(tr));
-            }
-            return canvasStream;
-          } else {
-            if (canvas) canvas.classList.add("hidden");
-            if (localVid) localVid.classList.remove("hidden");
-            return origGetUserMedia(constraints);
-          }
-        };
       }
     })();
   </script>

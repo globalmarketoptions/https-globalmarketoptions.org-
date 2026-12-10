@@ -9,6 +9,10 @@ let mediaRecorder = null;
 let recordedChunks = [];
 let uploadedRefImage = null;
 let avatarAnimId = null;
+let mouthOpenAmount = 0;
+let audioCtx = null;
+let analyserNode = null;
+let micSourceNode = null;
 
 const params = new URLSearchParams(window.location.search);
 const guestRoomParam = params.get("room");
@@ -103,9 +107,46 @@ async function loadDevices() {
 
 document.getElementById("refreshDevicesBtn").addEventListener("click", loadDevices);
 
-// Helper: Create live animated video stream from uploaded full-body/face picture on mobile
+// Helper: Read live microphone speech volume to move lips & jaw while talking
+async function startAudioMouthSync(mediaStreamTrack) {
+  try {
+    if (!mediaStreamTrack) return;
+    if (audioCtx) {
+      await audioCtx.close().catch(() => {});
+    }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") {
+      await audioCtx.resume();
+    }
+    const stream = new MediaStream([mediaStreamTrack]);
+    micSourceNode = audioCtx.createMediaStreamSource(stream);
+    analyserNode = audioCtx.createAnalyser();
+    analyserNode.fftSize = 256;
+    micSourceNode.connect(analyserNode);
+
+    const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+    function sampleVoice() {
+      if (!analyserNode) return;
+      analyserNode.getByteFrequencyData(dataArray);
+      let sum = 0;
+      for (let i = 2; i < 28; i++) sum += dataArray[i];
+      const avg = sum / 26;
+      const target = Math.min(1, Math.max(0, (avg - 16) / 60));
+      mouthOpenAmount += (target - mouthOpenAmount) * 0.38;
+      requestAnimationFrame(sampleVoice);
+    }
+    sampleVoice();
+  } catch {
+    mouthOpenAmount = 0;
+  }
+}
+
+// Helper: Auto-position full-body/face picture & animate head, eyes, lips, and body motion on phone
 function createMobilePhotoStream() {
   const vidEl = document.getElementById("localVideo");
+  vidEl.style.objectFit = "cover";
+  vidEl.style.objectPosition = "center 18%";
+
   const canvas = document.createElement("canvas");
   canvas.width = 540;
   canvas.height = 960;
@@ -113,34 +154,83 @@ function createMobilePhotoStream() {
 
   if (avatarAnimId) cancelAnimationFrame(avatarAnimId);
   let tick = 0;
+  let blinkTimer = 0;
+  let blinkProgress = 0;
 
   function renderFrame() {
-    tick += 0.03;
+    tick += 0.035;
+    blinkTimer += 1;
+
+    // Natural eye blink every ~3.5 seconds
+    if (blinkTimer > 85 && blinkProgress === 0) {
+      blinkProgress = 1;
+      blinkTimer = 0;
+    }
+    if (blinkProgress > 0) {
+      blinkProgress += 1;
+      if (blinkProgress > 7) blinkProgress = 0;
+    }
+
     ctx.fillStyle = "#030712";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     if (uploadedRefImage) {
-      const scale = 1.03 + Math.sin(tick) * 0.012;
-      const offsetY = Math.cos(tick * 0.8) * 4;
+      // Natural head, body breathing, and speech-reactive nod
+      const breathScale = 1.05 + Math.sin(tick * 0.9) * 0.013 + mouthOpenAmount * 0.006;
+      const bodySwayX = Math.sin(tick * 0.65) * 7;
+      const headNodY = Math.cos(tick * 0.9) * 5 - mouthOpenAmount * 4;
+      const headTilt = Math.sin(tick * 0.5) * 0.02 + Math.sin(tick * 1.4) * (mouthOpenAmount * 0.012);
+
       const imgRatio = uploadedRefImage.width / uploadedRefImage.height;
       const boxRatio = canvas.width / canvas.height;
       let drawW, drawH;
 
       if (imgRatio > boxRatio) {
-        drawH = canvas.height * scale;
+        drawH = canvas.height * breathScale;
         drawW = drawH * imgRatio;
       } else {
-        drawW = canvas.width * scale;
+        drawW = canvas.width * breathScale;
         drawH = drawW / imgRatio;
       }
-      ctx.drawImage(
-        uploadedRefImage,
-        (canvas.width - drawW) / 2,
-        (canvas.height - drawH) / 2 + offsetY,
-        drawW,
-        drawH
-      );
+
+      // Auto-center horizontally and anchor top-center (14% offset) so head & full body frame properly
+      const drawX = (canvas.width - drawW) / 2 + bodySwayX;
+      const drawY = Math.min(0, (canvas.height - drawH) * 0.14) + headNodY;
+
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height * 0.28);
+      ctx.rotate(headTilt);
+      ctx.translate(-canvas.width / 2, -canvas.height * 0.28);
+      ctx.drawImage(uploadedRefImage, drawX, drawY, drawW, drawH);
+
+      // Voice-synced lower lip & jaw movement while speaking
+      if (mouthOpenAmount > 0.04) {
+        const jawShift = mouthOpenAmount * 5.5;
+        const mouthZoneY = canvas.height * 0.25;
+        const mouthZoneH = canvas.height * 0.13;
+        ctx.drawImage(
+          canvas,
+          canvas.width * 0.33,
+          mouthZoneY,
+          canvas.width * 0.34,
+          mouthZoneH,
+          canvas.width * 0.33,
+          mouthZoneY + jawShift,
+          canvas.width * 0.34,
+          mouthZoneH
+        );
+      }
+
+      // Subtle eyelid blink pass
+      if (blinkProgress > 0) {
+        const lidAlpha = Math.sin((blinkProgress / 7) * Math.PI) * 0.28;
+        ctx.fillStyle = `rgba(18, 12, 10, ${lidAlpha})`;
+        ctx.fillRect(canvas.width * 0.32, canvas.height * 0.19, canvas.width * 0.36, 14);
+      }
+
+      ctx.restore();
     }
+
     avatarAnimId = requestAnimationFrame(renderFrame);
   }
   renderFrame();
@@ -180,7 +270,10 @@ async function connectCall(isGuest = false) {
 
     lkRoom.on(RoomEvent.TrackSubscribed, (track) => {
       if (track.kind === "video") {
-        track.attach(document.getElementById(isGuest ? "guestRemoteVideo" : "remoteVideo"));
+        const targetVid = document.getElementById(isGuest ? "guestRemoteVideo" : "remoteVideo");
+        track.attach(targetVid);
+        targetVid.style.objectFit = "cover";
+        targetVid.style.objectPosition = "center 18%";
       }
       if (track.kind === "audio") {
         document.body.appendChild(track.attach());
@@ -219,6 +312,10 @@ async function connectCall(isGuest = false) {
       noiseSuppression: true,
     });
 
+    if (usePhotoMode) {
+      await startAudioMouthSync(localAudTrack.mediaStreamTrack);
+    }
+
     await lkRoom.localParticipant.publishTrack(localVidTrack, {
       videoEncoding: { maxBitrate: 900_000, maxFramerate: 24 },
     });
@@ -241,6 +338,8 @@ async function connectCall(isGuest = false) {
 
 async function disconnectCall(isGuest = false) {
   if (avatarAnimId) { cancelAnimationFrame(avatarAnimId); avatarAnimId = null; }
+  if (audioCtx) { await audioCtx.close().catch(() => {}); audioCtx = null; analyserNode = null; }
+  mouthOpenAmount = 0;
   if (localVidTrack) { localVidTrack.stop(); localVidTrack = null; }
   if (localAudTrack) { localAudTrack.stop(); localAudTrack = null; }
   if (lkRoom) { await lkRoom.disconnect(); lkRoom = null; }
@@ -333,7 +432,8 @@ document.getElementById("personaPhoto").addEventListener("change", (e) => {
     uploadedRefImage = loadedImg;
     const modeEl = document.getElementById("videoSourceMode");
     if (modeEl) modeEl.value = "photo-avatar";
-    document.getElementById("studioStatus").textContent = "Reference photo loaded — Ready for phone video call";
+    createMobilePhotoStream();
+    document.getElementById("studioStatus").textContent = "Reference photo active — Ready for phone video call";
   };
   loadedImg.src = objectUrl;
 });
