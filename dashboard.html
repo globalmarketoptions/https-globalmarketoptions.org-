@@ -24,7 +24,7 @@
 <section class="summary-metric"><div class="metric-top"><span class="metric-icon gold">✦</span><span class="status-pill">REWARDS</span></div><div class="eyebrow">Bonus</div><div class="metric-value" id="bonus-total">US$0.00</div><span class="currency">Account bonus balance</span></section>
 </section>
 <section class="chart-card" aria-labelledby="market-chart-title"><div class="card-head"><div><h2 id="market-chart-title">Live Markets</h2></div><span class="status-pill"><span class="live-dot"></span> LIVE FEED</span></div><div id="tradingview-chart" style="height:520px;width:100%;margin-top:14px"></div></section>
-<section class="trade-card" aria-labelledby="trade-title"><div class="card-head"><div><h2 id="trade-title">Trade In Progress</h2><p class="eyebrow" style="margin:5px 0 0">7-day activity cycle</p></div><span class="status-pill">IN PROGRESS</span></div><div class="trade-summary"><div><div class="eyebrow">Cycle progress</div><p id="elapsed-label">Tracking your 7-day cycle</p></div><div class="trade-percent" id="trade-percent">0.0%</div></div><div class="track" role="progressbar" aria-label="Seven-day cycle progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="trade-track"><div class="track-fill" id="trade-fill"></div></div><div class="time-row"><span id="cycle-start">Cycle start: initializing</span><span id="cycle-end">Cycle ends: calculating</span></div></section>
+<section class="trade-card" aria-labelledby="trade-title"><div class="card-head"><div><h2 id="trade-title">Trade In Progress</h2><p class="eyebrow" style="margin:5px 0 0">7-day activity cycle</p></div><span class="status-pill" id="trade-status-badge">NOT STARTED</span></div><div class="trade-summary"><div><div class="eyebrow">Cycle progress</div><p id="elapsed-label">Awaiting admin activation</p></div><div class="trade-percent" id="trade-percent">0.0%</div></div><div class="track" role="progressbar" aria-label="Seven-day cycle progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="trade-track"><div class="track-fill" id="trade-fill"></div></div><div class="time-row"><span id="cycle-start">Cycle start: pending</span><span id="cycle-end">Cycle ends: pending</span></div></section>
 <section class="kyc-card" aria-labelledby="kyc-title"><div class="card-head"><div><h2 id="kyc-title">Identity Verification</h2><p class="eyebrow" style="margin:5px 0 0">KYC document upload</p></div><span class="status-pill" id="kyc-badge">NOT SUBMITTED</span></div><div class="kyc-layout"><p class="kyc-copy">Select your document type and choose a clear image or PDF for identity verification.</p><form class="upload-zone" id="kyc-form"><label for="document-type">Document type</label><select id="document-type" required><option value="">Choose a document</option><option value="passport">Passport</option><option value="national-id">National identity card</option><option value="driving-licence">Driving licence</option><option value="residence-permit">Residence permit</option></select><label for="kyc-file">Choose document file</label><input id="kyc-file" type="file" accept=".jpg,.jpeg,.png,.pdf" required><button class="upload-button" type="submit">Select Document</button><div class="file-status" id="file-status" aria-live="polite"></div></form></div></section>
 <section class="assets-section" aria-labelledby="assets-title"><h2 class="section-title" id="assets-title">Explore Assets</h2><div class="assets-grid">
 <button class="asset" type="button" data-asset="Trading"><span class="asset-icon">↗️</span><span><span class="asset-name">Trading</span><span class="asset-type">Markets</span></span></button>
@@ -54,24 +54,108 @@
 </div>
 
 <div class="trade-modal-backdrop" id="withdraw-modal" role="dialog" aria-modal="true" aria-labelledby="withdraw-modal-title"><div class="trade-modal"><button class="modal-close" type="button" id="withdraw-modal-close" aria-label="Close withdrawal dialog">×</button><h2 id="withdraw-modal-title">Withdraw Funds</h2><p>Submit a withdrawal request for verification. Requests are not completed until reviewed and processed.</p><form id="withdraw-form"><label for="withdraw-method">Withdrawal method</label><select id="withdraw-method" required style="width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:#0d1222;color:var(--text);margin-top:6px"><option value="CRYPTO">Crypto Wallet</option><option value="BANK">Bank Wire</option></select><label for="withdraw-currency">Currency</label><select id="withdraw-currency" required style="width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:#0d1222;color:var(--text);margin-top:6px"><option value="USDT">USDT</option><option value="BTC">BTC</option><option value="ETH">ETH</option><option value="TRX">TRX</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="CHF">CHF</option><option value="SGD">SGD</option></select><label for="withdraw-destination" id="withdraw-destination-label">Destination wallet address</label><textarea id="withdraw-destination" rows="3" required maxlength="100" placeholder="Enter your receiving wallet address" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:#0d1222;color:var(--text);margin-top:6px;resize:vertical"></textarea><label for="withdraw-amount">Amount</label><input id="withdraw-amount" type="number" min="0.00000001" max="1000000000" step="0.00000001" required placeholder="Enter amount" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:#0d1222;color:var(--text);margin-top:6px"><button class="topup" id="withdraw-submit" type="submit" style="width:100%;margin-top:16px">Submit Withdrawal Request</button></form><div id="withdraw-status" class="trade-request-status" role="status" aria-live="polite"></div><p id="withdraw-receipt" class="status-pill" hidden>Withdrawal Request Received — Pending Verification.</p></div></div>
-<div class="trade-modal-backdrop" id="trade-modal" role="dialog" aria-modal="true" aria-labelledby="trade-modal-title"><div class="trade-modal"><button class="modal-close" type="button" id="trade-modal-close" aria-label="Close trade dialog">×</button><h2 id="trade-modal-title">Trade request</h2><p id="trade-modal-description">Choose a side to submit a trade request.</p><div class="trade-side-actions"><button class="buy-button" type="button" data-trade-side="BUY">BUY</button><button class="sell-button" type="button" data-trade-side="SELL">SELL</button></div><div class="fund-action-card"><strong>Fund Account to Complete Trade</strong><p>Choose BUY or SELL to continue to the deposit options for your account.</p><button class="topup" id="fund-account-button" type="button">Fund Account</button></div><div class="trade-request-status" id="trade-request-status" aria-live="polite"></div></div></div>\n<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="trade-modal-backdrop" id="trade-modal" role="dialog" aria-modal="true" aria-labelledby="trade-modal-title"><div class="trade-modal"><button class="modal-close" type="button" id="trade-modal-close" aria-label="Close trade dialog">×</button><h2 id="trade-modal-title">Trade request</h2><p id="trade-modal-description">Choose a side to submit a trade request.</p><div class="trade-side-actions"><button class="buy-button" type="button" data-trade-side="BUY">BUY</button><button class="sell-button" type="button" data-trade-side="SELL">SELL</button></div><div class="fund-action-card"><strong>Fund Account to Complete Trade</strong><p>Choose BUY or SELL to continue to the deposit options for your account.</p><button class="topup" id="fund-account-button" type="button">Fund Account</button></div><div class="trade-request-status" id="trade-request-status" aria-live="polite"></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/supabase-config.js"></script>
 <script>
 (() => {
  const $=id=>document.getElementById(id);
  const show=msg=>{const el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(show.timer);show.timer=setTimeout(()=>el.classList.remove('show'),2800);};
 
+ const url = 'https://vhbxubqfgyxrkekyztay.supabase.co';
+ const key = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZoYnh1YnFmZ3l4cmtla3l6dGF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MjU2NjUsImV4cCI6MjEwODAwMTY2NX0.4FvRKprJkDipCf-GpvGjYzo-R--6Ri36LDM7r2Gq4N4';
+ const client = window.supabase ? window.supabase.createClient(url, key) : null;
+ const CYCLE_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+ let activeCycleRecord = null;
+ let activeUserId = null;
+
+ function getLocalCycle(userId) {
+   if (!userId) return null;
+   try {
+     const map = JSON.parse(localStorage.getItem('gmo_trade_cycles_fallback') || '{}');
+     return map[userId] || null;
+   } catch (_) {
+     return null;
+   }
+ }
+
+ function renderCycleCard(record) {
+   const badge = $('trade-status-badge');
+   const fill = $('trade-fill');
+   const pctEl = $('trade-percent');
+   const track = $('trade-track');
+   const elapsedEl = $('elapsed-label');
+   const startEl = $('cycle-start');
+   const endEl = $('cycle-end');
+
+   const rawStatus = record?.status || 'idle';
+   const elapsedMs = Number(record?.elapsed_ms || 0);
+   const startedAtMs = record?.started_at ? new Date(record.started_at).getTime() : null;
+
+   let totalElapsed = elapsedMs;
+   if (rawStatus === 'in_progress' && startedAtMs && Number.isFinite(startedAtMs)) {
+     totalElapsed += Math.max(0, Date.now() - startedAtMs);
+   }
+
+   const pct = Math.min(100, Math.max(0, (totalElapsed / CYCLE_DURATION_MS) * 100));
+   const status = (rawStatus === 'in_progress' && pct >= 100) ? 'completed' : rawStatus;
+   const remainingMs = Math.max(0, CYCLE_DURATION_MS - totalElapsed);
+   const days = Math.floor(remainingMs / 86400000);
+   const hours = Math.floor((remainingMs % 86400000) / 3600000);
+
+   fill.style.width = pct.toFixed(1) + '%';
+   pctEl.textContent = pct.toFixed(1) + '%';
+   track.setAttribute('aria-valuenow', pct.toFixed(1));
+
+   if (status === 'in_progress') {
+     badge.textContent = 'IN PROGRESS';
+     elapsedEl.textContent = '7-day cycle · ' + pct.toFixed(1) + '% elapsed';
+     startEl.textContent = record?.started_at ? 'Cycle start: ' + new Date(record.started_at).toLocaleDateString() : 'Cycle start: active';
+     endEl.textContent = 'Time remaining: ' + days + 'd ' + hours + 'h';
+   } else if (status === 'paused') {
+     badge.textContent = 'PAUSED';
+     elapsedEl.textContent = 'Cycle paused by admin at ' + pct.toFixed(1) + '%';
+     startEl.textContent = record?.started_at ? 'Cycle start: ' + new Date(record.started_at).toLocaleDateString() : 'Cycle start: recorded';
+     endEl.textContent = record?.paused_at ? 'Paused on: ' + new Date(record.paused_at).toLocaleDateString() : 'Awaiting admin continue';
+   } else if (status === 'completed') {
+     badge.textContent = 'COMPLETED';
+     elapsedEl.textContent = '7-day cycle complete';
+     startEl.textContent = record?.started_at ? 'Cycle start: ' + new Date(record.started_at).toLocaleDateString() : 'Cycle start: recorded';
+     endEl.textContent = 'Cycle complete';
+   } else {
+     badge.textContent = 'NOT STARTED';
+     elapsedEl.textContent = 'Awaiting admin activation';
+     startEl.textContent = 'Cycle start: pending';
+     endEl.textContent = 'Cycle ends: pending';
+   }
+ }
+
+ async function loadCycleForUser(userId) {
+   activeUserId = userId;
+   let record = getLocalCycle(userId);
+
+   if (client && userId) {
+     const { data, error } = await client
+       .from('trade_cycles')
+       .select('*')
+       .eq('user_id', userId)
+       .maybeSingle();
+     if (!error && data) {
+       record = data;
+     }
+   }
+
+   activeCycleRecord = record;
+   renderCycleCard(activeCycleRecord);
+ }
+
  // Fetch live balances from Supabase profiles table directly
  (async()=>{
    try {
-     const url = 'https://vhbxubqfgyxrkekyztay.supabase.co';
-     const key = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZoYnh1YnFmZ3l4cmtla3l6dGF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MjU2NjUsImV4cCI6MjEwODAwMTY2NX0.4FvRKprJkDipCf-GpvGjYzo-R--6Ri36LDM7r2Gq4N4';
-     const client = window.supabase.createClient(url, key);
-
      const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
      const savedEmail = savedUser.email || localStorage.getItem('user_email') || localStorage.getItem('email');
 
-     if (savedEmail) {
+     if (savedEmail && client) {
        const { data: profile, error } = await client
          .from('profiles')
          .select('*')
@@ -94,11 +178,14 @@
          $('deposit-total').textContent = curr + depositBal.toFixed(2);
          $('withdraw-total').textContent = curr + withdrawBal.toFixed(2);
          $('bonus-total').textContent = curr + bonusBal.toFixed(2);
+
+         await loadCycleForUser(profile.id);
        }
      }
    } catch(e) {
      console.error("Balance fetch error:", e);
    }
+   renderCycleCard(activeCycleRecord);
  })();
 
  // Check if wallet was already connected
@@ -162,11 +249,11 @@
    }
  });
 
- // Seven-day display timer only; it does not change balances or authorize trades/withdrawals.
- const key='gmo-dashboard-cycle-start-v1';let start=Number(localStorage.getItem(key));if(!Number.isFinite(start)||start<=0){start=Date.now();localStorage.setItem(key,String(start));}
- const duration=7*24*60*60*1000;
- function update(){const now=Date.now(),pct=Math.min(100,Math.max(0,(now-start)/duration*100)),end=start+duration;$('trade-fill').style.width=pct+'%';$('trade-percent').textContent=pct.toFixed(1)+'%';$('trade-track').setAttribute('aria-valuenow',pct.toFixed(1));const remaining=Math.max(0,end-now),days=Math.floor(remaining/86400000),hours=Math.floor((remaining%86400000)/3600000);$('elapsed-label').textContent=pct>=100?'7-day cycle complete':'7-day cycle · '+pct.toFixed(1)+'% elapsed';$('cycle-start').textContent='Cycle start: '+new Date(start).toLocaleDateString();$('cycle-end').textContent=pct>=100?'Cycle complete':'Time remaining: '+days+'d '+hours+'h';}
- update();setInterval(update,60000);
+ // Refresh admin-controlled 7-day cycle display without altering balances or trades.
+ setInterval(() => {
+   renderCycleCard(activeCycleRecord);
+   if (activeUserId) loadCycleForUser(activeUserId);
+ }, 60000);
  $('search').addEventListener('click',()=>show('Search is not available here yet.'));
  $('topup').addEventListener('click',()=>window.location.assign('/secured/deposit'));
  $('kyc-form').addEventListener('submit',event=>{event.preventDefault();const type=$('document-type').value,file=$('kyc-file').files&&$('kyc-file').files[0];if(!type||!file){$('file-status').textContent='Choose a document type and file first.';return;}if(file.size>10*1024*1024){$('file-status').textContent='Please choose a file smaller than 10 MB.';return;}const allowed=['image/jpeg','image/png','application/pdf'];if(file.type&&!allowed.includes(file.type)){$('file-status').textContent='Please choose a JPG, PNG, or PDF file.';return;}$('file-status').textContent='Selected: '+file.name+' ('+type.replaceAll('-',' ')+'). Secure submission requires the identity-verification service.';$('kyc-badge').textContent='DOCUMENT SELECTED';});
