@@ -268,7 +268,7 @@
       'yopmail.com',
       'trashmail.com',
       'sharklasers.com'
-    ]);[span_0](start_span)[span_0](end_span)
+    ]);
 
     function togglePassword(inputId, btn) {
       const input = document.getElementById(inputId);
@@ -297,9 +297,13 @@
     }
 
     function sendWelcomeEmailNonBlocking(payload) {
-      fetch('/api/welcome-email', {
+      fetch(`${SUPABASE_URL}/functions/v1/welcome-email`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`
+        },
         body: JSON.stringify(payload)
       }).catch(() => {});
     }
