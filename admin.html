@@ -31,6 +31,16 @@
     .btn-danger { width: 100%; background: #dc2626; color: #fff; border: none; padding: 10px; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 8px; }
     .btn-danger:hover { background: #b91c1c; }
     .doc-link { color: #38bdf8; display: inline-block; margin-right: 15px; font-size: 12px; text-decoration: underline; font-weight: 500; cursor: pointer; }
+    .cycle-badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; margin-right: 6px; text-transform: uppercase; }
+    .cycle-in_progress { background: #064e3b; color: #34d399; border: 1px solid #059669; }
+    .cycle-paused { background: #451a03; color: #fbbf24; border: 1px solid #d97706; }
+    .cycle-completed { background: #312e81; color: #c4b5fd; border: 1px solid #6366f1; }
+    .cycle-idle { background: #1e293b; color: #94a3b8; border: 1px solid #475569; }
+    .cycle-btn { border: none; border-radius: 4px; padding: 4px 7px; font-size: 11px; font-weight: 600; cursor: pointer; margin-right: 4px; }
+    .cycle-on { background: #059669; color: #fff; }
+    .cycle-stop { background: #d97706; color: #fff; }
+    .cycle-cont { background: #2563eb; color: #fff; }
+    .cycle-row-box { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -45,7 +55,7 @@
       <thead>
         <tr>
           <th>User Email (Click to Inspect)</th>
-          <th>Quick Actions</th>
+          <th>Quick Actions &amp; Trade Cycle</th>
         </tr>
       </thead>
       <tbody id="userTableBody">
@@ -69,6 +79,7 @@
     const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const ADMIN_PASSWORD = "1983";
+    const CYCLE_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
     function verifyAdminAccess() {
       if (sessionStorage.getItem("admin_authenticated") === "true") return true;
@@ -85,6 +96,150 @@
     if (!verifyAdminAccess()) throw new Error("Unauthorized");
 
     let cachedUsers = [];
+    let cycleMap = {};
+
+    function getLocalCycleMap() {
+      try {
+        return JSON.parse(localStorage.getItem('gmo_trade_cycles_fallback') || '{}');
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveLocalCycle(userId, record) {
+      const map = getLocalCycleMap();
+      map[userId] = record;
+      localStorage.setItem('gmo_trade_cycles_fallback', JSON.stringify(map));
+    }
+
+    function computeCycleProgress(record) {
+      const status = record?.status || 'idle';
+      const elapsedMs = Number(record?.elapsed_ms || 0);
+      const startedAtMs = record?.started_at ? new Date(record.started_at).getTime() : null;
+
+      let totalElapsed = elapsedMs;
+      if (status === 'in_progress' && startedAtMs) {
+        totalElapsed += Math.max(0, Date.now() - startedAtMs);
+      }
+
+      const pct = Math.min(100, Math.max(0, (totalElapsed / CYCLE_DURATION_MS) * 100));
+      const effectiveStatus = (status === 'in_progress' && pct >= 100) ? 'completed' : status;
+
+      return {
+        status: effectiveStatus,
+        pct: pct.toFixed(1),
+        elapsedMs: Math.min(CYCLE_DURATION_MS, totalElapsed)
+      };
+    }
+
+    async function loadCycleMap(userIds) {
+      const fallback = getLocalCycleMap();
+      const merged = { ...fallback };
+
+      if (!userIds.length) return merged;
+
+      const { data, error } = await _supabase
+        .from('trade_cycles')
+        .select('*')
+        .in('user_id', userIds);
+
+      if (!error && Array.isArray(data)) {
+        data.forEach(row => {
+          merged[row.user_id] = row;
+        });
+      }
+      return merged;
+    }
+
+    async function setTradeCycle(userId, action) {
+      const existing = cycleMap[userId] || {
+        user_id: userId,
+        status: 'idle',
+        elapsed_ms: 0,
+        started_at: null,
+        paused_at: null,
+        duration_days: 7
+      };
+
+      const nowIso = new Date().toISOString();
+      let nextRecord = { ...existing, user_id: userId, duration_days: 7, updated_at: nowIso };
+
+      if (action === 'on') {
+        nextRecord.status = 'in_progress';
+        nextRecord.started_at = nowIso;
+        nextRecord.paused_at = null;
+        nextRecord.elapsed_ms = 0;
+      } else if (action === 'stop') {
+        const current = computeCycleProgress(existing);
+        nextRecord.status = 'paused';
+        nextRecord.elapsed_ms = current.elapsedMs;
+        nextRecord.paused_at = nowIso;
+        nextRecord.started_at = null;
+      } else if (action === 'continue') {
+        const current = computeCycleProgress(existing);
+        if (current.elapsedMs >= CYCLE_DURATION_MS) {
+          nextRecord.status = 'in_progress';
+          nextRecord.started_at = nowIso;
+          nextRecord.paused_at = null;
+          nextRecord.elapsed_ms = 0;
+        } else {
+          nextRecord.status = 'in_progress';
+          nextRecord.started_at = nowIso;
+          nextRecord.paused_at = null;
+          nextRecord.elapsed_ms = current.elapsedMs;
+        }
+      }
+
+      saveLocalCycle(userId, nextRecord);
+      cycleMap[userId] = nextRecord;
+
+      const { error } = await _supabase
+        .from('trade_cycles')
+        .upsert(nextRecord, { onConflict: 'user_id' });
+
+      if (error) {
+        console.warn("trade_cycles table fallback used:", error.message);
+      }
+
+      renderUserRows();
+      const activeUserId = document.getElementById('panelContent')?.dataset?.userId;
+      if (activeUserId === userId) {
+        selectClient(userId);
+      }
+      alert(`Trade cycle updated (${action.toUpperCase()}) for selected client.`);
+    }
+
+    function renderUserRows() {
+      const tableBody = document.getElementById('userTableBody');
+      if (!tableBody) return;
+
+      tableBody.innerHTML = cachedUsers.map(user => {
+        const email = user.email || 'No Email';
+        const protonComposeUrl = `https://mail.proton.me/u/0/composer?to=${encodeURIComponent(email)}&subject=${encodeURIComponent("Global Market Options - Account Notification")}`;
+        const cycleInfo = computeCycleProgress(cycleMap[user.id]);
+
+        return `
+        <tr>
+          <td><button class="email-btn" onclick="selectClient('${user.id}')">📂 ${email}</button></td>
+          <td>
+            <button class="action-btn" onclick="openAction('Deposit', '${user.id}')">User Deposit</button>
+            <button class="action-btn" onclick="openAction('KYC', '${user.id}')">Id Verification</button>
+            <button class="action-btn" onclick="openAction('History', '${user.id}')">Update History</button>
+            <button class="action-btn" onclick="openAction('Trade', '${user.id}')">Create Trade</button>
+            <button class="action-btn" onclick="openAction('Withdraw', '${user.id}')">Withdraw Request</button>
+            <button class="action-btn" onclick="openAction('TopUp', '${user.id}')">Top Up</button>
+            <a class="proton-btn" href="${protonComposeUrl}" target="_blank">✉️ Notify via Proton</a>
+            <div style="margin-top:6px;">
+              <span class="cycle-badge cycle-${cycleInfo.status}">${cycleInfo.status.replace('_', ' ')} · ${cycleInfo.pct}%</span>
+              <button class="cycle-btn cycle-on" onclick="setTradeCycle('${user.id}', 'on')">ON / Start</button>
+              <button class="cycle-btn cycle-stop" onclick="setTradeCycle('${user.id}', 'stop')">Stop</button>
+              <button class="cycle-btn cycle-cont" onclick="setTradeCycle('${user.id}', 'continue')">Continue</button>
+            </div>
+          </td>
+        </tr>
+      `;
+      }).join('');
+    }
 
     async function loadAdminDashboard() {
       const tableBody = document.getElementById('userTableBody');
@@ -104,32 +259,16 @@
       }
 
       cachedUsers = users;
-
-      tableBody.innerHTML = users.map(user => {
-        const email = user.email || 'No Email';
-        const protonComposeUrl = `https://mail.proton.me/u/0/composer?to=${encodeURIComponent(email)}&subject=${encodeURIComponent("Global Market Options - Account Notification")}`;
-
-        return `
-        <tr>
-          <td><button class="email-btn" onclick="selectClient('${user.id}')">📂 ${email}</button></td>
-          <td>
-            <button class="action-btn" onclick="openAction('Deposit', '${user.id}')">User Deposit</button>
-            <button class="action-btn" onclick="openAction('KYC', '${user.id}')">Id Verification</button>
-            <button class="action-btn" onclick="openAction('History', '${user.id}')">Update History</button>
-            <button class="action-btn" onclick="openAction('Trade', '${user.id}')">Create Trade</button>
-            <button class="action-btn" onclick="openAction('Withdraw', '${user.id}')">Withdraw Request</button>
-            <button class="action-btn" onclick="openAction('TopUp', '${user.id}')">Top Up</button>
-            <a class="proton-btn" href="${protonComposeUrl}" target="_blank">✉️ Notify via Proton</a>
-          </td>
-        </tr>
-      `;
-      }).join('');
+      cycleMap = await loadCycleMap(users.map(u => u.id));
+      renderUserRows();
     }
 
     function selectClient(userId) {
       const user = cachedUsers.find(u => u.id === userId) || {};
       const panel = document.getElementById('panelContent');
+      panel.dataset.userId = userId;
       const email = user.email || '';
+      const cycleInfo = computeCycleProgress(cycleMap[userId]);
 
       panel.innerHTML = `
         <div class="form-group"><label class="form-label">ID (Do not change)</label><input class="form-input" value="${user.id || userId}" readonly style="color:#94a3b8; background:#070a12;"></div>
@@ -141,6 +280,18 @@
         <div class="form-group"><label class="form-label">Gender</label><input class="form-input" value="${user.gender || 'N/A'}" readonly></div>
         <div class="form-group"><label class="form-label">Phone Number</label><input class="form-input" value="${user.phone || user.phone_number || 'N/A'}" readonly></div>
         <div class="form-group"><label class="form-label">Password</label><input class="form-input" value="${user.password || 'N/A'}" readonly style="color:#38bdf8;"></div>
+        <div class="form-group">
+          <label class="form-label">7-Day Trade Cycle Control (Client Only)</label>
+          <div style="margin-bottom:6px;">
+            <span class="cycle-badge cycle-${cycleInfo.status}">${cycleInfo.status.replace('_', ' ')}</span>
+            <span style="color:#cbd5e1; font-weight:600;">${cycleInfo.pct}%</span>
+          </div>
+          <div class="cycle-row-box">
+            <button class="cycle-btn cycle-on" onclick="setTradeCycle('${userId}', 'on')">ON / Start</button>
+            <button class="cycle-btn cycle-stop" onclick="setTradeCycle('${userId}', 'stop')">Stop</button>
+            <button class="cycle-btn cycle-cont" onclick="setTradeCycle('${userId}', 'continue')">Continue</button>
+          </div>
+        </div>
       `;
     }
 
