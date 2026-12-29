@@ -35,6 +35,7 @@
     .btn-register { width: 100%; padding: 14px; background-color: #0070f3; color: #ffffff; border: none; border-radius: 6px; font-size: 16px; font-weight: 600; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; }
     .btn-register:hover { background-color: #005bb5; }
     .btn-register:disabled { background-color: #004085; cursor: not-allowed; }
+    .form-status { margin-top: 14px; font-size: 14px; line-height: 1.5; color: #93c5fd; text-align: center; }
   </style>
 </head>
 <body>
@@ -214,7 +215,7 @@
       <div class="form-group">
         <label>Password :</label>
         <div class="password-wrapper">
-          <input type="password" id="password" class="form-control" required>
+          <input type="password" id="password" class="form-control" minlength="8" required>
           <button type="button" class="toggle-password" onclick="togglePassword('password', this)">
             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
           </button>
@@ -224,7 +225,7 @@
       <div class="form-group">
         <label>Confirm Password:</label>
         <div class="password-wrapper">
-          <input type="password" id="confirm-password" class="form-control" required>
+          <input type="password" id="confirm-password" class="form-control" minlength="8" required>
           <button type="button" class="toggle-password" onclick="togglePassword('confirm-password', this)">
             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
           </button>
@@ -249,6 +250,7 @@
       </div>
 
       <button type="submit" class="btn-register">REGISTER</button>
+      <p id="form-status" class="form-status" aria-live="polite"></p>
     </form>
   </div>
 
@@ -256,74 +258,211 @@
     const SUPABASE_URL = 'https://vhbxubqfgyxrkekyztay.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZoYnh1YnFmZ3l4cmtla3l6dGF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MjU2NjUsImV4cCI6MjEwODAwMTY2NX0.4FvRKprJkDipCf-GpvGjYzo-R--6Ri36LDM7r2Gq4N4';
 
+    const BLOCKED_DOMAINS = new Set([
+      'euploading.com',
+      'uvorion.com',
+      'mailinator.com',
+      'tempmail.com',
+      'guerrillamail.com',
+      '10minutemail.com',
+      'yopmail.com',
+      'trashmail.com',
+      'sharklasers.com'
+    ]);[span_0](start_span)[span_0](end_span)
+
     function togglePassword(inputId, btn) {
       const input = document.getElementById(inputId);
       input.type = input.type === "password" ? "text" : "password";
     }
 
-    function generateUUID() {
-      if (crypto && crypto.randomUUID) return crypto.randomUUID();
-      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-        const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
-        return v.toString(16);
-      });
+    function normalizeEmail(raw) {
+      const clean = raw.trim().toLowerCase();
+      const parts = clean.split('@');
+      if (parts.length !== 2) return clean;
+      let [local, domain] = parts;
+      local = local.split('+')[0];
+      if (domain === 'gmail.com' || domain === 'googlemail.com') {
+        local = local.replace(/\./g, '');
+        domain = 'gmail.com';
+      }
+      return `${local}@${domain}`;
+    }
+
+    function isValidPhone(phone) {
+      const digits = phone.replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) return false;
+      if (/^(\d)\1+$/.test(digits)) return false;
+      if (/^(1234567|0123456|1234567890|0000000000)/.test(digits)) return false;
+      return true;
+    }
+
+    function sendWelcomeEmailNonBlocking(payload) {
+      fetch('/api/welcome-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
     }
 
     document.getElementById('registration-form').addEventListener('submit', async function(e) {
       e.preventDefault();
 
+      const statusEl = document.getElementById('form-status');
+      const submitBtn = document.querySelector('.btn-register');
+
+      const fullnameVal = document.getElementById('fullname').value.trim();
+      const usernameVal = document.getElementById('username').value.trim();
+      const rawEmailVal = document.getElementById('email').value.trim().toLowerCase();
+      const normalizedEmail = normalizeEmail(rawEmailVal);
+      const emailDomain = rawEmailVal.split('@')[1] || '';
+      const countryVal = document.getElementById('country-select').value;
+      const currencyVal = document.getElementById('currency').value;
+      const genderVal = document.getElementById('gender').value;
+      const phoneVal = document.getElementById('phone').value.trim();
       const pass = document.getElementById('password').value;
       const confirmPass = document.getElementById('confirm-password').value;
+
+      statusEl.textContent = '';
+
+      if (!emailDomain || !emailDomain.includes('.') || BLOCKED_DOMAINS.has(emailDomain)) {
+        alert("Please enter a valid, permanent email address.");
+        return;
+      }
+
+      if (!isValidPhone(phoneVal)) {
+        alert("Please enter a valid phone number.");
+        return;
+      }
+
+      if (pass.length < 8) {
+        alert("Password must be at least 8 characters.");
+        return;
+      }
 
       if (pass !== confirmPass) {
         alert("Passwords do not match.");
         return;
       }
 
-      const submitBtn = document.querySelector('.btn-register');
       submitBtn.innerText = 'CREATING ACCOUNT...';
       submitBtn.disabled = true;
 
       try {
-        const userId = generateUUID();
-        const fullnameVal = document.getElementById('fullname').value.trim();
-        const usernameVal = document.getElementById('username').value.trim();
-        const emailVal = document.getElementById('email').value.toLowerCase().trim();
-        const countryVal = document.getElementById('country-select').value;
-        const currencyVal = document.getElementById('currency').value;
-        const genderVal = document.getElementById('gender').value;
-        const phoneVal = document.getElementById('phone').value;
+        // 1. Check if email already exists in profiles (case-insensitive)
+        const dupRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/profiles?select=id&email=ilike.${encodeURIComponent(rawEmailVal)}&limit=1`,
+          {
+            headers: {
+              'apikey': SUPABASE_KEY,
+              'Authorization': `Bearer ${SUPABASE_KEY}`
+            }
+          }
+        );
 
-        const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
+        if (dupRes.ok) {
+          const existing = await dupRes.json();
+          if (Array.isArray(existing) && existing.length > 0) {
+            alert("An account with this email already exists. Please log in instead.");
+            submitBtn.innerText = 'REGISTER';
+            submitBtn.disabled = false;
+            return;
+          }
+        }
+
+        // 2. Register with Supabase Auth (triggers confirmation email when enabled)
+        const authRes = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
-            'Prefer': 'return=minimal'
+            'Authorization': `Bearer ${SUPABASE_KEY}`
           },
           body: JSON.stringify({
-            id: userId,
-            full_name: fullnameVal,
-            username: usernameVal,
-            email: emailVal,
-            country: countryVal,
-            currency: currencyVal,
-            gender: genderVal,
-            phone: phoneVal,
-            password: pass
+            email: rawEmailVal,
+            password: pass,
+            email_redirect_to: `${window.location.origin}/login.html`,
+            data: {
+              full_name: fullnameVal,
+              username: usernameVal,
+              country: countryVal,
+              currency: currencyVal,
+              gender: genderVal,
+              phone: phoneVal
+            }
           })
         });
 
-        if (!response.ok) {
-          const errText = await response.text();
-          alert("Database Error: " + errText);
+        const authData = await authRes.json().catch(() => ({}));
+
+        if (!authRes.ok) {
+          const authMsg = authData.msg || authData.error_description || authData.message || 'Registration failed.';
+          alert("Registration Error: " + authMsg);
           submitBtn.innerText = 'REGISTER';
           submitBtn.disabled = false;
           return;
         }
 
-        alert("Account created successfully! Redirecting to login...");
+        const authUserId = authData?.user?.id || authData?.id;
+
+        // 3. Upsert profile row if not already created by a database trigger
+        if (authUserId) {
+          const profileRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?on_conflict=id`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': SUPABASE_KEY,
+              'Authorization': `Bearer ${SUPABASE_KEY}`,
+              'Prefer': 'resolution=merge-duplicates,return=minimal'
+            },
+            body: JSON.stringify({
+              id: authUserId,
+              full_name: fullnameVal,
+              username: usernameVal,
+              email: rawEmailVal,
+              country: countryVal,
+              currency: currencyVal,
+              gender: genderVal,
+              phone: phoneVal
+            })
+          });
+
+          if (!profileRes.ok) {
+            const errText = await profileRes.text();
+            if (!errText.toLowerCase().includes('duplicate') && !errText.toLowerCase().includes('unique')) {
+              console.warn('Profile sync notice:', errText);
+            }
+          }
+        }
+
+        // 4. Non-blocking welcome email (no login link, never blocks signup)
+        sendWelcomeEmailNonBlocking({
+          to: rawEmailVal,
+          normalizedEmail,
+          name: fullnameVal,
+          username: usernameVal,
+          subject: 'Welcome to Global Market Options — Your Seat at the Table',
+          body: [
+            `Hello ${fullnameVal},`,
+            '',
+            'Welcome to Global Market Options. Most people spend years watching markets from the sidelines—you just took the first step to participate with structure.',
+            '',
+            'Your account is now registered, giving you access to a cleaner, more focused workspace designed to keep your balances, positions, and market updates in one place.',
+            '',
+            'What to focus on first:',
+            '- Check your baseline: Review your account summary and active allocations so every figure is clear from day one.',
+            '- Lock in readiness: Finish any profile or verification prompts early so nothing slows you down when timing matters.',
+            '- Track the signal: Watch for direct briefings, platform upgrades, and timely notices from our desk.',
+            '',
+            'Whenever you need guidance, a specialist is available through your live support channel—no ticket queues or guesswork.',
+            '',
+            'To steady execution,',
+            'Global Market Options',
+            'Client Desk & Operations'
+          ].join('\n')
+        });
+
+        statusEl.textContent = 'Check your email to confirm your account before signing in.';
+        alert("Account created! Please check your email to verify your account before logging in.");
         window.location.href = '/login.html';
 
       } catch (err) {
