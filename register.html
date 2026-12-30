@@ -328,16 +328,30 @@
       return Array.isArray(existing) && existing.length > 0;
     }
 
-    function sendWelcomeAndNotifyNonBlocking(payload) {
-      fetch(`${SUPABASE_URL}/functions/v1/welcome-email`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`
-        },
-        body: JSON.stringify(payload)
-      }).catch(() => {});
+    async function sendWelcomeAndNotify(payload, timeoutMs = 2500) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/welcome-email`, {
+          method: 'POST',
+          keepalive: true,
+          signal: controller ? controller.signal : undefined,
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`
+          },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          console.warn('Welcome email function response:', res.status, errText);
+        }
+      } catch (err) {
+        console.warn('Welcome email request notice:', err);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
 
     document.getElementById('registration-form').addEventListener('submit', async function(e) {
@@ -466,8 +480,8 @@
           }
         }
 
-        // 4. Non-blocking welcome + registration notification (no login link, never blocks signup)
-        sendWelcomeAndNotifyNonBlocking({
+        // 4. Welcome + registration notification (keepalive + bounded wait before redirect, never blocks signup)
+        await sendWelcomeAndNotify({
           event: 'user_registered',
           to: rawEmailVal,
           normalizedEmail,
