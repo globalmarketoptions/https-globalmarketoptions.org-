@@ -397,8 +397,9 @@
           ? `${window.location.origin}/login.html`
           : CONFIRM_REDIRECT_URL;
 
-        // 2. Register with Supabase Auth (sends confirmation email using Custom SMTP)
-        const authRes = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+        // 2. Register with Supabase Auth (pass redirect_to in query string so confirmation lands on login.html)
+        const signupEndpoint = `${SUPABASE_URL}/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTarget)}`;
+        const authRes = await fetch(signupEndpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -408,7 +409,6 @@
           body: JSON.stringify({
             email: rawEmailVal,
             password: pass,
-            email_redirect_to: redirectTarget,
             data: {
               full_name: fullnameVal,
               username: usernameVal,
