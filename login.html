@@ -17,7 +17,7 @@
     .form-group label { display: block; font-size: 14px; color: #d1d5db; margin-bottom: 8px; }
     .form-control { width: 100%; padding: 12px 14px; background-color: #0b0f19; border: 1px solid #374151; border-radius: 6px; font-size: 15px; color: #ffffff; outline: none; }
     .form-control:focus { border-color: #10b981; }
-    
+
     /* Password field with eye toggle */
     .password-wrapper { position: relative; width: 100%; }
     .password-wrapper .form-control { padding-right: 42px; }
@@ -27,6 +27,7 @@
 
     .btn-submit { width: 100%; padding: 14px; background-color: #059669; color: #ffffff; border: none; border-radius: 6px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
     .btn-submit:hover { background-color: #047857; }
+    .btn-submit:disabled { background-color: #065f46; cursor: not-allowed; }
     .error-msg { background: #7f1d1d; color: #fca5a5; padding: 10px; border-radius: 6px; font-size: 14px; margin-bottom: 16px; display: none; text-align: center; }
     .auth-link { text-align: center; margin-top: 20px; font-size: 14px; color: #9ca3af; }
     .auth-link a { color: #10b981; text-decoration: none; }
@@ -93,7 +94,7 @@
       `;
     }
 
-    // Handle Login directly connecting to profiles table
+    // Sign in through Supabase Auth, then sync local user profile cache
     document.getElementById('loginForm').addEventListener('submit', async function(e) {
       e.preventDefault();
       const email = document.getElementById('login-email').value.toLowerCase().trim();
@@ -106,24 +107,47 @@
       submitBtn.disabled = true;
 
       try {
-        // Query profiles table directly matching email and password
-        const { data: user, error } = await supabaseClient
-          .from('profiles')
-          .select('*')
-          .eq('email', email)
-          .eq('password', password)
-          .maybeSingle();
+        const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
+          email,
+          password
+        });
 
-        if (error || !user) {
-          errorBox.innerText = 'Invalid credentials or account does not exist.';
+        if (authError || !authData?.user) {
+          const msg = (authError?.message || '').toLowerCase();
+          if (msg.includes('email not confirmed')) {
+            errorBox.innerText = 'Please confirm your email address before signing in.';
+          } else if (msg.includes('invalid login credentials')) {
+            errorBox.innerText = 'Invalid credentials or account does not exist.';
+          } else {
+            errorBox.innerText = authError?.message || 'Invalid credentials or account does not exist.';
+          }
           errorBox.style.display = 'block';
           submitBtn.innerText = 'Sign In';
           submitBtn.disabled = false;
           return;
         }
 
-        // Successfully logged in - save profile data locally and redirect
-        localStorage.setItem('user', JSON.stringify(user));
+        const authUser = authData.user;
+        let profileRecord = null;
+
+        const { data: profileRow } = await supabaseClient
+          .from('profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .maybeSingle();
+
+        profileRecord = profileRow || {
+          id: authUser.id,
+          email: authUser.email,
+          full_name: authUser.user_metadata?.full_name || '',
+          username: authUser.user_metadata?.username || '',
+          country: authUser.user_metadata?.country || '',
+          currency: authUser.user_metadata?.currency || 'USD',
+          gender: authUser.user_metadata?.gender || '',
+          phone: authUser.user_metadata?.phone || ''
+        };
+
+        localStorage.setItem('user', JSON.stringify(profileRecord));
         window.location.href = '/dashboard.html';
 
       } catch (err) {
