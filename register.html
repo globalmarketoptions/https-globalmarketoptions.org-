@@ -17,7 +17,7 @@
     .form-control { width: 100%; padding: 12px 14px; background-color: #ffffff; border: 1px solid #d1d5db; border-radius: 6px; font-size: 15px; color: #000000; outline: none; }
     .form-control:focus { border-color: #3b82f6; }
     select.form-control { appearance: auto; background-color: #ffffff; color: #000000; }
-    
+
     .password-wrapper { position: relative; width: 100%; }
     .password-wrapper .form-control { padding-right: 42px; }
     .toggle-password { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #666666; display: flex; align-items: center; justify-content: center; background: none; border: none; padding: 0; }
@@ -244,7 +244,7 @@
         </div>
         <div style="font-size: 10px; color: #555; text-align: right;">
           <strong>reCAPTCHA</strong><br>
-          <a href="https://policies.google.com/privacy" target="_blank" class="recaptcha-link">Privacy</a> - 
+          <a href="https://policies.google.com/privacy" target="_blank" class="recaptcha-link">Privacy</a> -
           <a href="https://policies.google.com/terms" target="_blank" class="recaptcha-link">Terms</a>
         </div>
       </div>
@@ -257,6 +257,7 @@
   <script>
     const SUPABASE_URL = 'https://vhbxubqfgyxrkekyztay.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZoYnh1YnFmZ3l4cmtla3l6dGF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MjU2NjUsImV4cCI6MjEwODAwMTY2NX0.4FvRKprJkDipCf-GpvGjYzo-R--6Ri36LDM7r2Gq4N4';
+    const CONFIRM_REDIRECT_URL = 'https://globalmarketoptions.org/login.html';
 
     const BLOCKED_DOMAINS = new Set([
       'euploading.com',
@@ -296,7 +297,38 @@
       return true;
     }
 
-    function sendWelcomeEmailNonBlocking(payload) {
+    async function checkDuplicateEmailSafe(email) {
+      try {
+        const rpcRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_email_exists`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`
+          },
+          body: JSON.stringify({ target_email: email })
+        });
+        if (rpcRes.ok) {
+          const exists = await rpcRes.json();
+          return Boolean(exists);
+        }
+      } catch (_) {}
+
+      const dupRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/profiles?select=id&email=ilike.${encodeURIComponent(email)}&limit=1`,
+        {
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`
+          }
+        }
+      );
+      if (!dupRes.ok) return false;
+      const existing = await dupRes.json();
+      return Array.isArray(existing) && existing.length > 0;
+    }
+
+    function sendWelcomeAndNotifyNonBlocking(payload) {
       fetch(`${SUPABASE_URL}/functions/v1/welcome-email`, {
         method: 'POST',
         headers: {
@@ -352,28 +384,20 @@
       submitBtn.disabled = true;
 
       try {
-        // 1. Check if email already exists in profiles (case-insensitive)
-        const dupRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/profiles?select=id&email=ilike.${encodeURIComponent(rawEmailVal)}&limit=1`,
-          {
-            headers: {
-              'apikey': SUPABASE_KEY,
-              'Authorization': `Bearer ${SUPABASE_KEY}`
-            }
-          }
-        );
-
-        if (dupRes.ok) {
-          const existing = await dupRes.json();
-          if (Array.isArray(existing) && existing.length > 0) {
-            alert("An account with this email already exists. Please log in instead.");
-            submitBtn.innerText = 'REGISTER';
-            submitBtn.disabled = false;
-            return;
-          }
+        // 1. Safe duplicate check (uses RPC first, falls back to profiles query if RPC isn't active)
+        const alreadyExists = await checkDuplicateEmailSafe(rawEmailVal);
+        if (alreadyExists) {
+          alert("An account with this email already exists. Please log in instead.");
+          submitBtn.innerText = 'REGISTER';
+          submitBtn.disabled = false;
+          return;
         }
 
-        // 2. Register with Supabase Auth (triggers confirmation email when enabled)
+        const redirectTarget = window.location.origin && window.location.origin.startsWith('http')
+          ? `${window.location.origin}/login.html`
+          : CONFIRM_REDIRECT_URL;
+
+        // 2. Register with Supabase Auth (sends confirmation email using Custom SMTP)
         const authRes = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
           method: 'POST',
           headers: {
@@ -384,7 +408,7 @@
           body: JSON.stringify({
             email: rawEmailVal,
             password: pass,
-            email_redirect_to: `${window.location.origin}/login.html`,
+            email_redirect_to: redirectTarget,
             data: {
               full_name: fullnameVal,
               username: usernameVal,
@@ -400,7 +424,11 @@
 
         if (!authRes.ok) {
           const authMsg = authData.msg || authData.error_description || authData.message || 'Registration failed.';
-          alert("Registration Error: " + authMsg);
+          if (authMsg.toLowerCase().includes('already') || authMsg.toLowerCase().includes('registered')) {
+            alert("An account with this email already exists. Please log in instead.");
+          } else {
+            alert("Registration Error: " + authMsg);
+          }
           submitBtn.innerText = 'REGISTER';
           submitBtn.disabled = false;
           return;
@@ -438,12 +466,16 @@
           }
         }
 
-        // 4. Non-blocking welcome email (no login link, never blocks signup)
-        sendWelcomeEmailNonBlocking({
+        // 4. Non-blocking welcome + registration notification (no login link, never blocks signup)
+        sendWelcomeAndNotifyNonBlocking({
+          event: 'user_registered',
           to: rawEmailVal,
           normalizedEmail,
           name: fullnameVal,
           username: usernameVal,
+          country: countryVal,
+          currency: currencyVal,
+          redirectTo: redirectTarget,
           subject: 'Welcome to Global Market Options — Your Seat at the Table',
           body: [
             `Hello ${fullnameVal},`,
