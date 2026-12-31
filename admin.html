@@ -42,6 +42,8 @@
     .cycle-on { background: #059669; color: #fff; }
     .cycle-stop { background: #d97706; color: #fff; }
     .cycle-cont { background: #2563eb; color: #fff; }
+    .cycle-del { background: #dc2626; color: #fff; }
+    .cycle-del:hover { background: #b91c1c; }
     .cycle-row-box { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .broadcast-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; color: #94a3b8; font-size: 12px; }
     .broadcast-status { margin-top: 10px; font-size: 12px; color: #34d399; min-height: 18px; }
@@ -123,6 +125,15 @@
 
     let cachedUsers = [];
     let cycleMap = {};
+
+    function escapeHtmlAttr(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
 
     function parseRecipients(rawText) {
       const seen = new Set();
@@ -226,6 +237,14 @@
       localStorage.setItem('gmo_trade_cycles_fallback', JSON.stringify(map));
     }
 
+    function removeLocalCycle(userId) {
+      const map = getLocalCycleMap();
+      if (Object.prototype.hasOwnProperty.call(map, userId)) {
+        delete map[userId];
+        localStorage.setItem('gmo_trade_cycles_fallback', JSON.stringify(map));
+      }
+    }
+
     function computeCycleProgress(record) {
       const status = record?.status || 'idle';
       const elapsedMs = Number(record?.elapsed_ms || 0);
@@ -323,18 +342,53 @@
       alert(`Trade cycle updated (${action.toUpperCase()}) for selected client.`);
     }
 
+    async function deleteClientAccount(userId, email) {
+      if (!confirm(`Permanently delete ${email} from BOTH Solo Admin and Supabase (Auth, Profiles, Trade Cycles)? This cannot be undone.`)) {
+        return;
+      }
+
+      const { error } = await _supabase.rpc('admin_delete_user', {
+        target_user_id: userId,
+        admin_pass: ADMIN_PASSWORD
+      });
+
+      if (error) {
+        alert("Delete Error: " + error.message);
+        return;
+      }
+
+      removeLocalCycle(userId);
+      cachedUsers = cachedUsers.filter(u => u.id !== userId);
+      delete cycleMap[userId];
+
+      const panel = document.getElementById('panelContent');
+      if (panel && panel.dataset.userId === userId) {
+        panel.dataset.userId = '';
+        panel.innerHTML = 'Account deleted. Click any client email above to manage records here.';
+      }
+
+      if (cachedUsers.length === 0) {
+        document.getElementById('userTableBody').innerHTML = `<tr><td colspan="2" style="color:#94a3b8; text-align:center; padding: 20px;">No registered accounts found in database.</td></tr>`;
+      } else {
+        renderUserRows();
+      }
+      updateBroadcastCount();
+      alert(`${email} has been deleted from both Solo Admin and Supabase.`);
+    }
+
     function renderUserRows() {
       const tableBody = document.getElementById('userTableBody');
       if (!tableBody) return;
 
       tableBody.innerHTML = cachedUsers.map(user => {
         const email = user.email || 'No Email';
+        const safeEmailJs = escapeHtmlAttr(email).replace(/&#39;/g, "\\'");
         const protonComposeUrl = `https://mail.proton.me/u/0/composer?to=${encodeURIComponent(email)}&subject=${encodeURIComponent("Global Market Options - Account Notification")}`;
         const cycleInfo = computeCycleProgress(cycleMap[user.id]);
 
         return `
         <tr>
-          <td><button class="email-btn" onclick="selectClient('${user.id}')">📂 ${email}</button></td>
+          <td><button class="email-btn" onclick="selectClient('${user.id}')">📂 ${escapeHtmlAttr(email)}</button></td>
           <td>
             <button class="action-btn" onclick="openAction('Deposit', '${user.id}')">User Deposit</button>
             <button class="action-btn" onclick="openAction('KYC', '${user.id}')">Id Verification</button>
@@ -343,6 +397,7 @@
             <button class="action-btn" onclick="openAction('Withdraw', '${user.id}')">Withdraw Request</button>
             <button class="action-btn" onclick="openAction('TopUp', '${user.id}')">Top Up</button>
             <a class="proton-btn" href="${protonComposeUrl}" target="_blank">✉️ Notify via Proton</a>
+            <button class="cycle-btn cycle-del" onclick="deleteClientAccount('${user.id}', '${safeEmailJs}')">Delete</button>
             <div style="margin-top:6px;">
               <span class="cycle-badge cycle-${cycleInfo.status}">${cycleInfo.status.replace('_', ' ')} · ${cycleInfo.pct}%</span>
               <button class="cycle-btn cycle-on" onclick="setTradeCycle('${user.id}', 'on')">ON / Start</button>
@@ -383,18 +438,19 @@
       const panel = document.getElementById('panelContent');
       panel.dataset.userId = userId;
       const email = user.email || '';
+      const safeEmailJs = escapeHtmlAttr(email).replace(/&#39;/g, "\\'");
       const cycleInfo = computeCycleProgress(cycleMap[userId]);
 
       panel.innerHTML = `
-        <div class="form-group"><label class="form-label">ID (Do not change)</label><input class="form-input" value="${user.id || userId}" readonly style="color:#94a3b8; background:#070a12;"></div>
-        <div class="form-group"><label class="form-label">Full Name</label><input class="form-input" value="${user.full_name || user.name || 'N/A'}" readonly></div>
-        <div class="form-group"><label class="form-label">Username</label><input class="form-input" value="${user.username || 'N/A'}" readonly></div>
-        <div class="form-group"><label class="form-label">Client Email</label><input class="form-input" value="${email}" readonly></div>
-        <div class="form-group"><label class="form-label">Country</label><input class="form-input" value="${user.country || 'N/A'}" readonly></div>
-        <div class="form-group"><label class="form-label">Select Currency</label><input class="form-input" value="${user.currency || 'N/A'}" readonly></div>
-        <div class="form-group"><label class="form-label">Gender</label><input class="form-input" value="${user.gender || 'N/A'}" readonly></div>
-        <div class="form-group"><label class="form-label">Phone Number</label><input class="form-input" value="${user.phone || user.phone_number || 'N/A'}" readonly></div>
-        <div class="form-group"><label class="form-label">Password</label><input class="form-input" value="${user.password || 'N/A'}" readonly style="color:#38bdf8;"></div>
+        <div class="form-group"><label class="form-label">ID (Do not change)</label><input class="form-input" value="${escapeHtmlAttr(user.id || userId)}" readonly style="color:#94a3b8; background:#070a12;"></div>
+        <div class="form-group"><label class="form-label">Full Name</label><input class="form-input" value="${escapeHtmlAttr(user.full_name || user.name || 'N/A')}" readonly></div>
+        <div class="form-group"><label class="form-label">Username</label><input class="form-input" value="${escapeHtmlAttr(user.username || 'N/A')}" readonly></div>
+        <div class="form-group"><label class="form-label">Client Email</label><input class="form-input" value="${escapeHtmlAttr(email)}" readonly></div>
+        <div class="form-group"><label class="form-label">Country</label><input class="form-input" value="${escapeHtmlAttr(user.country || 'N/A')}" readonly></div>
+        <div class="form-group"><label class="form-label">Select Currency</label><input class="form-input" value="${escapeHtmlAttr(user.currency || 'N/A')}" readonly></div>
+        <div class="form-group"><label class="form-label">Gender</label><input class="form-input" value="${escapeHtmlAttr(user.gender || 'N/A')}" readonly></div>
+        <div class="form-group"><label class="form-label">Phone Number</label><input class="form-input" value="${escapeHtmlAttr(user.phone || user.phone_number || 'N/A')}" readonly></div>
+        <div class="form-group"><label class="form-label">Password</label><input class="form-input" value="${escapeHtmlAttr(user.password || 'N/A')}" readonly style="color:#38bdf8;"></div>
         <div class="form-group">
           <label class="form-label">7-Day Trade Cycle Control (Client Only)</label>
           <div style="margin-bottom:6px;">
@@ -407,6 +463,7 @@
             <button class="cycle-btn cycle-cont" onclick="setTradeCycle('${userId}', 'continue')">Continue</button>
           </div>
         </div>
+        <button class="btn-danger" type="button" onclick="deleteClientAccount('${userId}', '${safeEmailJs}')">Delete Account Permanently</button>
       `;
     }
 
@@ -424,7 +481,7 @@
 
         panel.innerHTML += `
           <hr style="border:0; border-top:1px solid #334155; margin: 15px 0;">
-          <div class="card-title" style="color:#38bdf8;">KYC Verification Management — ${user.email}</div>
+          <div class="card-title" style="color:#38bdf8;">KYC Verification Management — ${escapeHtmlAttr(user.email)}</div>
           <div class="form-group">
             <label class="form-label">Verification Status:</label>
             <select class="form-input" id="statusVal">
@@ -435,16 +492,16 @@
           </div>
           <div style="margin: 15px 0; background: #070a12; padding: 12px; border-radius: 6px; border: 1px solid #334155;">
             <div class="form-label" style="margin-bottom:8px; color:#38bdf8;">Submitted Identification Documents:</div>
-            <a href="${doc1}" target="_blank" class="doc-link">📄 View Document 1 (Front ID / Passport)</a><br><br>
-            <a href="${doc2}" target="_blank" class="doc-link">📄 View Document 2 (Back ID / Proof of Address)</a>
+            <a href="${escapeHtmlAttr(doc1)}" target="_blank" class="doc-link">📄 View Document 1 (Front ID / Passport)</a><br><br>
+            <a href="${escapeHtmlAttr(doc2)}" target="_blank" class="doc-link">📄 View Document 2 (Back ID / Proof of Address)</a>
           </div>
-          <button class="btn-main" onclick="alert('KYC verification status successfully updated for ${user.email}!')">Update KYC Record</button>
+          <button class="btn-main" onclick="alert('KYC verification status successfully updated for ${escapeHtmlAttr(user.email)}!')">Update KYC Record</button>
           <button class="btn-danger" onclick="alert('KYC records reset successfully')">Delete Records</button>
         `;
       } else {
         panel.innerHTML += `
           <hr style="border:0; border-top:1px solid #334155; margin: 15px 0;">
-          <div class="card-title" style="color:#38bdf8;">Manage: ${type} (${user.email})</div>
+          <div class="card-title" style="color:#38bdf8;">Manage: ${escapeHtmlAttr(type)} (${escapeHtmlAttr(user.email)})</div>
 
           <div class="form-group">
             <label class="form-label">Select Account Balance Section:</label>
@@ -458,7 +515,7 @@
 
           <div class="form-group">
             <label class="form-label">Enter Amount / Details</label>
-            <input type="number" class="form-input" id="actionVal" placeholder="Enter numerical amount for ${type}">
+            <input type="number" class="form-input" id="actionVal" placeholder="Enter numerical amount for ${escapeHtmlAttr(type)}">
           </div>
 
           <div class="form-group">
@@ -470,7 +527,7 @@
             </select>
           </div>
 
-          <button class="btn-main" onclick="submitAdminAction('${type}', '${user.id}')">Submit ${type.toUpperCase()}</button>
+          <button class="btn-main" onclick="submitAdminAction('${escapeHtmlAttr(type)}', '${user.id}')">Submit ${escapeHtmlAttr(type.toUpperCase())}</button>
           <button class="btn-danger" onclick="alert('Record action cancelled')">Cancel</button>
         `;
       }
