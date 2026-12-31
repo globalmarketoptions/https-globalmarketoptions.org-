@@ -11,6 +11,9 @@
     .header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #1e293b; margin-bottom: 20px; gap: 10px; flex-wrap: wrap; }
     .brand { font-size: 18px; font-weight: bold; color: #38bdf8; }
     .status { color: #10b981; font-weight: 500; font-size: 12px; }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .signout-btn { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 5px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+    .signout-btn:hover { background: #334155; }
     .card { background: #151e32; border: 1px solid #1e293b; border-radius: 8px; padding: 15px; margin-bottom: 20px; overflow-x: auto; }
     .card-title { font-size: 14px; font-weight: bold; margin-bottom: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
     table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
@@ -47,57 +50,80 @@
     .cycle-row-box { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .broadcast-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; color: #94a3b8; font-size: 12px; }
     .broadcast-status { margin-top: 10px; font-size: 12px; color: #34d399; min-height: 18px; }
+    .auth-box { max-width: 400px; margin: 60px auto; background: #151e32; border: 1px solid #1e293b; border-radius: 8px; padding: 20px; }
+    .auth-error { color: #f87171; font-size: 12px; margin-top: 8px; min-height: 16px; }
   </style>
 </head>
 <body>
 
-  <div class="header">
-    <div class="brand">Global Market Options — Admin</div>
-    <div class="status">● Connected (gmo.compliance@proton.me)</div>
+  <div id="adminAuthGate" class="auth-box" style="display:none;">
+    <div class="card-title">Admin Sign In</div>
+    <form id="adminAuthForm" onsubmit="handleAdminLogin(event)">
+      <div class="form-group">
+        <label class="form-label" for="adminEmail">Admin Email</label>
+        <input id="adminEmail" class="form-input" type="email" value="gmo.compliance@proton.me" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="adminPassword">Password</label>
+        <input id="adminPassword" class="form-input" type="password" required>
+      </div>
+      <button type="submit" class="btn-main" id="adminLoginBtn">Sign In to Admin</button>
+      <div id="adminAuthError" class="auth-error" aria-live="polite"></div>
+    </form>
   </div>
 
-  <div class="card">
-    <div class="card-title">Broadcast Email Notification (Via Resend Edge Function)</div>
-    <div class="broadcast-meta">
-      <span id="broadcastRecipientCount">Recipients loaded: 0</span>
-      <button type="button" class="email-btn" id="fillAllUsersBtn" onclick="fillBroadcastWithAllUsers()">Load All Client Emails</button>
+  <div id="adminApp" style="display:none;">
+    <div class="header">
+      <div class="brand">Global Market Options — Admin</div>
+      <div class="header-actions">
+        <div class="status" id="adminSessionStatus">● Connected (gmo.compliance@proton.me)</div>
+        <button type="button" class="signout-btn" onclick="handleAdminSignOut()">Sign Out</button>
+      </div>
     </div>
-    <div class="form-group">
-      <label class="form-label" for="broadcastRecipients">Recipients (comma or newline separated)</label>
-      <textarea id="broadcastRecipients" class="form-input" placeholder="client1@example.com, client2@example.com"></textarea>
-    </div>
-    <div class="form-group">
-      <label class="form-label" for="broadcastSubject">Subject</label>
-      <input id="broadcastSubject" class="form-input" type="text" placeholder="Global Market Options — Desk Update">
-    </div>
-    <div class="form-group">
-      <label class="form-label" for="broadcastBody">Message</label>
-      <textarea id="broadcastBody" class="form-input" placeholder="Write your announcement or broadcast message..."></textarea>
-    </div>
-    <button type="button" class="btn-main" id="sendBroadcastBtn" onclick="sendBroadcastEmail()">Send Broadcast Email</button>
-    <div id="broadcastStatus" class="broadcast-status" aria-live="polite"></div>
-  </div>
 
-  <div class="card">
-    <table>
-      <thead>
-        <tr>
-          <th>User Email (Click to Inspect)</th>
-          <th>Quick Actions &amp; Trade Cycle</th>
-        </tr>
-      </thead>
-      <tbody id="userTableBody">
-        <tr>
-          <td colspan="2" style="color:#94a3b8; text-align:center; padding: 20px;">Loading client records...</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+    <div class="card">
+      <div class="card-title">Broadcast Email Notification (Via Resend Edge Function)</div>
+      <div class="broadcast-meta">
+        <span id="broadcastRecipientCount">Recipients loaded: 0</span>
+        <button type="button" class="email-btn" id="fillAllUsersBtn" onclick="fillBroadcastWithAllUsers()">Load All Client Emails</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="broadcastRecipients">Recipients (comma or newline separated)</label>
+        <textarea id="broadcastRecipients" class="form-input" placeholder="client1@example.com, client2@example.com"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="broadcastSubject">Subject</label>
+        <input id="broadcastSubject" class="form-input" type="text" placeholder="Global Market Options — Desk Update">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="broadcastBody">Message</label>
+        <textarea id="broadcastBody" class="form-input" placeholder="Write your announcement or broadcast message..."></textarea>
+      </div>
+      <button type="button" class="btn-main" id="sendBroadcastBtn" onclick="sendBroadcastEmail()">Send Broadcast Email</button>
+      <div id="broadcastStatus" class="broadcast-status" aria-live="polite"></div>
+    </div>
 
-  <div class="management-panel" id="managementPanel">
-    <div class="card-title">Client Management Panel</div>
-    <div id="panelContent" style="color:#94a3b8; font-size: 12px;">
-      Click any client email above or select an action to manage records here.
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>User Email (Click to Inspect)</th>
+            <th>Quick Actions &amp; Trade Cycle</th>
+          </tr>
+        </thead>
+        <tbody id="userTableBody">
+          <tr>
+            <td colspan="2" style="color:#94a3b8; text-align:center; padding: 20px;">Loading client records...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="management-panel" id="managementPanel">
+      <div class="card-title">Client Management Panel</div>
+      <div id="panelContent" style="color:#94a3b8; font-size: 12px;">
+        Click any client email above or select an action to manage records here.
+      </div>
     </div>
   </div>
 
@@ -109,22 +135,9 @@
     const ADMIN_PASSWORD = "1983";
     const CYCLE_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
-    function verifyAdminAccess() {
-      if (sessionStorage.getItem("admin_authenticated") === "true") return true;
-      const pwd = prompt("🔐 Restricted Solo Admin Portal\nEnter Admin Password:");
-      if (pwd === ADMIN_PASSWORD) {
-        sessionStorage.setItem("admin_authenticated", "true");
-        return true;
-      }
-      alert("❌ Access Denied");
-      document.body.innerHTML = "<h2 style='color:red; text-align:center; margin-top:50px;'>403 - Unauthorized</h2>";
-      return false;
-    }
-
-    if (!verifyAdminAccess()) throw new Error("Unauthorized");
-
     let cachedUsers = [];
     let cycleMap = {};
+    let adminInitialized = false;
 
     function escapeHtmlAttr(value) {
       return String(value ?? '')
@@ -133,6 +146,86 @@
         .replace(/'/g, '&#39;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+    }
+
+    function showAuthGate(message = '') {
+      document.getElementById('adminApp').style.display = 'none';
+      document.getElementById('adminAuthGate').style.display = 'block';
+      const errEl = document.getElementById('adminAuthError');
+      if (errEl) errEl.textContent = message;
+    }
+
+    function showAdminApp(email) {
+      document.getElementById('adminAuthGate').style.display = 'none';
+      document.getElementById('adminApp').style.display = 'block';
+      const statusEl = document.getElementById('adminSessionStatus');
+      if (statusEl) statusEl.textContent = `● Connected (${email || 'gmo.compliance@proton.me'})`;
+    }
+
+    async function handleAdminLogin(event) {
+      event.preventDefault();
+      const btn = document.getElementById('adminLoginBtn');
+      const errEl = document.getElementById('adminAuthError');
+      const email = document.getElementById('adminEmail').value.trim();
+      const password = document.getElementById('adminPassword').value;
+
+      errEl.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Signing In...';
+
+      const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+      btn.disabled = false;
+      btn.textContent = 'Sign In to Admin';
+
+      if (error || !data?.user) {
+        errEl.textContent = error?.message || 'Sign in failed.';
+        return;
+      }
+
+      const isAdmin = await verifyAdminRole(data.user.id);
+      if (!isAdmin) {
+        await _supabase.auth.signOut();
+        showAuthGate('This account does not have admin role permissions.');
+        return;
+      }
+
+      showAdminApp(data.user.email);
+      await loadAdminDashboard();
+    }
+
+    async function handleAdminSignOut() {
+      await _supabase.auth.signOut();
+      sessionStorage.removeItem('admin_authenticated');
+      showAuthGate('Signed out.');
+    }
+
+    async function verifyAdminRole(userId) {
+      const { data, error } = await _supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+      if (error || !data) return false;
+      return data.role === 'admin';
+    }
+
+    async function initAdminSession() {
+      const { data } = await _supabase.auth.getSession();
+      const sessionUser = data?.session?.user;
+      if (!sessionUser) {
+        showAuthGate('');
+        return;
+      }
+      const isAdmin = await verifyAdminRole(sessionUser.id);
+      if (!isAdmin) {
+        showAuthGate('Your Supabase session is not marked as admin.');
+        return;
+      }
+      showAdminApp(sessionUser.email);
+      if (!adminInitialized) {
+        adminInitialized = true;
+        await loadAdminDashboard();
+      }
     }
 
     function parseRecipients(rawText) {
@@ -376,6 +469,45 @@
       alert(`${email} has been deleted from both Solo Admin and Supabase.`);
     }
 
+    async function saveKycStatus(userId, email) {
+      const status = document.getElementById('statusVal')?.value || 'Pending';
+
+      const { error } = await _supabase
+        .from('kyc_records')
+        .upsert(
+          {
+            user_id: String(userId),
+            status,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id' }
+        );
+
+      if (error) {
+        alert('KYC Update Error: ' + error.message);
+        return;
+      }
+
+      alert(`KYC verification status saved as "${status}" for ${email}.`);
+    }
+
+    async function resetKycRecord(userId, email) {
+      if (!confirm(`Reset KYC record for ${email}?`)) return;
+
+      const { error } = await _supabase
+        .from('kyc_records')
+        .delete()
+        .eq('user_id', String(userId));
+
+      if (error) {
+        alert('KYC Reset Error: ' + error.message);
+        return;
+      }
+
+      alert(`KYC records reset for ${email}.`);
+      openAction('KYC', userId);
+    }
+
     function renderUserRows() {
       const tableBody = document.getElementById('userTableBody');
       if (!tableBody) return;
@@ -471,9 +603,10 @@
       selectClient(userId);
       const panel = document.getElementById('panelContent');
       const user = cachedUsers.find(u => u.id === userId) || {};
+      const safeEmailJs = escapeHtmlAttr(user.email || '').replace(/&#39;/g, "\\'");
 
       if (type === 'KYC') {
-        let { data: kycData } = await _supabase.from('kyc_records').select('*').eq('user_id', userId).maybeSingle();
+        let { data: kycData } = await _supabase.from('kyc_records').select('*').eq('user_id', String(userId)).maybeSingle();
 
         const doc1 = kycData?.document_1 || kycData?.id_front || '#';
         const doc2 = kycData?.document_2 || kycData?.id_back || '#';
@@ -495,8 +628,8 @@
             <a href="${escapeHtmlAttr(doc1)}" target="_blank" class="doc-link">📄 View Document 1 (Front ID / Passport)</a><br><br>
             <a href="${escapeHtmlAttr(doc2)}" target="_blank" class="doc-link">📄 View Document 2 (Back ID / Proof of Address)</a>
           </div>
-          <button class="btn-main" onclick="alert('KYC verification status successfully updated for ${escapeHtmlAttr(user.email)}!')">Update KYC Record</button>
-          <button class="btn-danger" onclick="alert('KYC records reset successfully')">Delete Records</button>
+          <button class="btn-main" type="button" onclick="saveKycStatus('${userId}', '${safeEmailJs}')">Update KYC Record</button>
+          <button class="btn-danger" type="button" onclick="resetKycRecord('${userId}', '${safeEmailJs}')">Delete Records</button>
         `;
       } else {
         panel.innerHTML += `
@@ -527,8 +660,8 @@
             </select>
           </div>
 
-          <button class="btn-main" onclick="submitAdminAction('${escapeHtmlAttr(type)}', '${user.id}')">Submit ${escapeHtmlAttr(type.toUpperCase())}</button>
-          <button class="btn-danger" onclick="alert('Record action cancelled')">Cancel</button>
+          <button class="btn-main" type="button" onclick="submitAdminAction('${escapeHtmlAttr(type)}', '${user.id}')">Submit ${escapeHtmlAttr(type.toUpperCase())}</button>
+          <button class="btn-danger" type="button" onclick="alert('Record action cancelled')">Cancel</button>
         `;
       }
     }
@@ -556,7 +689,7 @@
       loadAdminDashboard();
     }
 
-    loadAdminDashboard();
+    initAdminSession();
   </script>
 </body>
 </html>
